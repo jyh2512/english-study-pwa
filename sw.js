@@ -1,4 +1,4 @@
-const CACHE_NAME = 'family-english-pwa-v2';
+const CACHE_NAME = 'family-english-pwa-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -11,12 +11,14 @@ const ASSETS = [
   './js/speech.js',
   './js/sound.js',
   './js/data/badges.js',
+  './js/data/cosmetics.js',
   './js/data/grade3.js',
   './js/data/grade5.js',
   './js/data/grade8.js',
   './js/components/feedback.js',
   './js/views/profileSelect.js',
   './js/views/pathMap.js',
+  './js/views/customizeView.js',
   './js/views/boardView.js',
   './js/views/grade3View.js',
   './js/views/grade5View.js',

@@ -107,7 +107,7 @@
       header.innerHTML = `
         <div class="header-row">
           <button type="button" class="header-profile-btn" id="hdr-home-btn" title="로그아웃 / 다른 프로필">
-            <span class="header-avatar">${p.avatar}</span>
+            ${global.AppCosmetics ? global.AppCosmetics.renderAvatarBadge(p, 'sm') : `<span class="header-avatar">${p.avatar}</span>`}
             <span>${esc(p.displayName)}</span>
             <span style="font-size:11px; color:var(--text-muted);">로그아웃</span>
           </button>
@@ -164,6 +164,8 @@
       if (this.activeProfileId === 'g8') {
         items.push({ id: 'wrongnotes', icon: '📝', label: '오답노트', badge: pendingWrong });
       }
+
+      items.push({ id: 'customize', icon: '🎨', label: '꾸미기' });
 
       items.push({
         id: 'board',
@@ -232,7 +234,9 @@
       main.classList.remove('no-nav');
       this.renderNav();
 
-      if (this.activeTab === 'board') {
+      if (this.activeTab === 'customize') {
+        global.CustomizeView.render(main, this, this.activeProfileId);
+      } else if (this.activeTab === 'board') {
         global.BoardView.render(main, this, this.activeProfileId);
       } else if (this.activeTab === 'wrongnotes' && this.activeProfileId === 'g8') {
         global.Grade8View.renderWrongNotes(main, this);

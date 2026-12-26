@@ -114,6 +114,11 @@
     if (global.AppSound) global.AppSound.complete();
     burstConfetti(34);
 
+    const activeId = global.FamilyEnglishApp && global.FamilyEnglishApp.activeProfileId;
+    const newCosmetics = activeId && global.AppStorage.collectNewCosmetics
+      ? global.AppStorage.collectNewCosmetics(activeId)
+      : [];
+
     const stickerHtml = sticker
       ? `
         <div class="sticker-reward-box">
@@ -135,6 +140,17 @@
       `
       : '';
 
+    const cosmeticHtml = newCosmetics.length
+      ? `
+        <div class="sticker-reward-box" style="background:#F7F1FF; border-color:#D7C4F4;">
+          <div style="font-size:13px; font-weight:900; color:#6A46A8;">🎨 새 프로필 꾸미기 아이템 ${newCosmetics.length}개가 열렸어요!</div>
+          <div style="font-size:12.5px; font-weight:700; color:#4F4463; margin-top:4px;">
+            ${newCosmetics.slice(0, 4).map((c) => `${c.emoji || c.preview || '✨'} ${escapeHtml(c.label)}`).join(' · ')}${newCosmetics.length > 4 ? ` 외 ${newCosmetics.length - 4}개` : ''}
+          </div>
+        </div>
+      `
+      : '';
+
     const goalHtml = goalJustReached
       ? `<div style="margin-bottom:12px; padding:8px 12px; border-radius:12px; background:#FFF7E4; color:#B36B0E; font-size:13px; font-weight:800;">🔥 오늘의 목표 30XP를 모두 채웠어요!</div>`
       : '';
@@ -150,8 +166,20 @@
       </div>
       ${stickerHtml}
       ${badgesHtml}
-      <button type="button" class="btn btn-primary btn-full" id="stage-done-btn">학습 길로 돌아가기</button>
+      ${cosmeticHtml}
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        ${newCosmetics.length ? `<button type="button" class="btn btn-soft btn-full" id="stage-go-customize">🎨 내 프로필 바로 꾸미기</button>` : ''}
+        <button type="button" class="btn btn-primary btn-full" id="stage-done-btn">학습 길로 돌아가기</button>
+      </div>
     `, (root, close) => {
+      const custBtn = root.querySelector('#stage-go-customize');
+      if (custBtn) {
+        custBtn.onclick = () => {
+          if (global.AppSound) global.AppSound.tap();
+          close();
+          if (global.FamilyEnglishApp) global.FamilyEnglishApp.setTab('customize');
+        };
+      }
       root.querySelector('#stage-done-btn').onclick = () => {
         if (global.AppSound) global.AppSound.tap();
         close();

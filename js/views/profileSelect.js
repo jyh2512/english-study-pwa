@@ -27,16 +27,23 @@
         const totalStages = getGradeStagesCount(id);
         const doneStages = p.completedStages.length;
         const hasPin = Boolean(p.pin);
+        const cos = global.AppCosmetics;
+        const bannerCls = cos ? cos.getBannerClass(p) : 'banner_basic';
+        const titleObj = cos ? cos.getTitleObj(p) : null;
+        const avatarHtml = cos
+          ? cos.renderAvatarBadge(p, 'md')
+          : `<div class="profile-avatar-circle">${p.avatar}</div>`;
 
         return `
-          <div class="profile-card ${id}" role="button" tabindex="0" data-profile="${id}">
+          <div class="profile-card ${id} ${bannerCls !== 'banner_basic' ? bannerCls : ''}" role="button" tabindex="0" data-profile="${id}">
             <div class="profile-card-top">
-              <div class="profile-avatar-circle">${p.avatar}</div>
+              ${avatarHtml}
               <div class="profile-meta">
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
                   <span class="profile-grade-tag" style="margin-bottom:0;">${esc(p.gradeLabel)}</span>
+                  ${titleObj ? `<span class="title-pill">${titleObj.preview} ${esc(titleObj.label)}</span>` : ''}
                   <span class="login-status-pill ${hasPin ? 'set' : ''}">
-                    ${hasPin ? '🔒 내 비밀번호 로그인' : '✨ 첫 로그인 설정'}
+                    ${hasPin ? '🔒 비밀번호' : '✨ 첫 로그인'}
                   </span>
                 </div>
                 <div class="profile-name-row">
@@ -156,7 +163,9 @@
         </div>
 
         <div class="login-panel">
-          <div style="font-size:52px; line-height:1.1; margin-bottom:6px;">${p.avatar}</div>
+          <div style="margin-bottom:10px; display:flex; justify-content:center;">
+            ${global.AppCosmetics ? global.AppCosmetics.renderAvatarBadge(p, 'lg') : `<div style="font-size:52px;">${p.avatar}</div>`}
+          </div>
           <h2 class="section-title" style="font-size:20px; margin-bottom:4px;">${esc(p.displayName)} 로그인</h2>
           <p class="section-sub">
             ${isFirstSetup

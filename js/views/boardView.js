@@ -58,13 +58,18 @@
       const member = state.profiles[id];
       const memberTodayXp = global.AppStorage.getTodayXp(id);
       const isMe = id === profileId;
+      const cos = global.AppCosmetics;
+      const titleObj = cos ? cos.getTitleObj(member) : null;
+      const avatarHtml = cos ? cos.renderAvatarBadge(member, 'sm') : `<span style="font-size:26px;">${member.avatar}</span>`;
       return `
         <div class="family-cheer-row">
           <div style="display:flex; align-items:center; gap:10px;">
-            <span style="font-size:26px;">${member.avatar}</span>
+            ${avatarHtml}
             <div>
-              <div style="font-size:14px; font-weight:800;">
-                ${esc(member.displayName)} ${isMe ? '<span style="font-size:11px; color:var(--accent-dark);">(나)</span>' : ''}
+              <div style="font-size:14px; font-weight:800; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                <span>${esc(member.displayName)}</span>
+                ${titleObj ? `<span class="title-pill" style="font-size:10.5px; padding:2px 7px;">${titleObj.preview} ${esc(titleObj.label)}</span>` : ''}
+                ${isMe ? '<span style="font-size:11px; color:var(--accent-dark);">(나)</span>' : ''}
               </div>
               <div style="font-size:12px; color:var(--text-sub);">
                 🔥 ${member.streak}일 · 오늘 ${memberTodayXp}XP · 누적 ${member.totalXp}XP

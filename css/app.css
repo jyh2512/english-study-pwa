@@ -160,15 +160,17 @@ button {
 
 .nav-item {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  padding: 6px 8px;
+  padding: 6px 4px;
   border-radius: 14px;
   color: var(--text-sub);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
+  white-space: nowrap;
   position: relative;
   transition: background 0.15s ease, color 0.15s ease;
 }
@@ -1586,4 +1588,298 @@ button {
   background: var(--success-bg);
   color: var(--success-dark);
 }
+
+/* ===================================================
+   Profile Cosmetics & Customization Studio
+   =================================================== */
+.styled-avatar {
+  position: relative;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #FFFFFF;
+  flex-shrink: 0;
+  transition: transform 0.18s ease, box-shadow 0.2s ease;
+}
+
+.styled-avatar.avatar-sm {
+  width: 30px;
+  height: 30px;
+  font-size: 16px;
+}
+
+.styled-avatar.avatar-md {
+  width: 58px;
+  height: 58px;
+  font-size: 30px;
+}
+
+.styled-avatar.avatar-lg {
+  width: 82px;
+  height: 82px;
+  font-size: 44px;
+}
+
+.styled-avatar-emoji {
+  line-height: 1;
+}
+
+.styled-avatar-charm {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 1.5px solid var(--border-soft);
+  box-shadow: 0 2px 6px rgba(47, 42, 38, 0.14);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.styled-avatar.avatar-sm .styled-avatar-charm {
+  width: 14px;
+  height: 14px;
+  font-size: 8px;
+  bottom: -2px;
+  right: -2px;
+}
+
+.styled-avatar.avatar-lg .styled-avatar-charm {
+  width: 30px;
+  height: 30px;
+  font-size: 16px;
+}
+
+/* Avatar Frames */
+.styled-avatar.frame_basic {
+  border: 3px solid var(--border-soft);
+  background: var(--bg-soft);
+}
+
+.styled-avatar.frame_petal {
+  border: 3.5px solid #F29BB2;
+  background: #FFF2F6;
+  box-shadow: 0 0 0 4px rgba(242, 155, 178, 0.24);
+}
+
+.styled-avatar.frame_star {
+  border: 3.5px dashed #E8A12F;
+  background: #FFF9E6;
+  box-shadow: 0 0 0 4px rgba(232, 161, 47, 0.22);
+}
+
+.styled-avatar.frame_rainbow {
+  border: 4px solid transparent;
+  background:
+    linear-gradient(#FFFFFF, #FFFFFF) padding-box,
+    conic-gradient(#F28B82, #F6B74C, #81C995, #78A9F2, #C58AF9, #F28B82) border-box;
+  box-shadow: 0 4px 12px rgba(120, 169, 242, 0.22);
+}
+
+.styled-avatar.frame_ocean {
+  border: 4px solid transparent;
+  background:
+    linear-gradient(#F0F7FF, #F0F7FF) padding-box,
+    linear-gradient(135deg, #38BDF8, #3B82F6, #6366F1) border-box;
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.2);
+}
+
+.styled-avatar.frame_flame {
+  border: 4px solid transparent;
+  background:
+    linear-gradient(#FFF6EC, #FFF6EC) padding-box,
+    linear-gradient(135deg, #FB923C, #EF4444, #F59E0B) border-box;
+  box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.22);
+}
+
+.styled-avatar.frame_royal {
+  border: 4px solid #D99B26;
+  background: radial-gradient(circle at 30% 30%, #FFFDF2, #FCE8B2);
+  box-shadow: 0 0 0 4px rgba(217, 155, 38, 0.28), 0 6px 14px rgba(217, 155, 38, 0.25);
+}
+
+/* Profile Card Banner Themes */
+.profile-banner-card {
+  border-radius: var(--radius-xl);
+  padding: 20px 18px;
+  border: 2px solid var(--border-soft);
+  box-shadow: var(--shadow-card);
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+
+.banner_basic {
+  background: linear-gradient(135deg, #FFFFFF 55%, var(--accent-soft) 100%);
+}
+
+.banner_peach {
+  background: linear-gradient(135deg, #FFF5EC 0%, #FFDCD0 100%) !important;
+  border-color: #F3B8A6 !important;
+}
+
+.banner_forest {
+  background: linear-gradient(135deg, #EFFAF3 0%, #CDEAD9 100%) !important;
+  border-color: #9ED2B7 !important;
+}
+
+.banner_night {
+  background: linear-gradient(135deg, #1E2942 0%, #31446C 60%, #435785 100%) !important;
+  border-color: #516696 !important;
+  color: #FFFFFF !important;
+}
+
+.banner_night .profile-focus,
+.banner_night .profile-progress-label,
+.banner_night .section-sub {
+  color: rgba(255, 255, 255, 0.82) !important;
+}
+
+.banner_night .profile-name,
+.banner_night .section-title {
+  color: #FFFFFF !important;
+}
+
+.banner_night .metric-chip {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #FFFFFF;
+}
+
+.banner_night .progress-track {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.banner_cloud {
+  background: linear-gradient(135deg, #F5F1FF 0%, #E7F2FF 55%, #FFF0F7 100%) !important;
+  border-color: #D5CDF5 !important;
+}
+
+.banner_gold {
+  background: linear-gradient(135deg, #FFFDF2 0%, #FCE9B3 100%) !important;
+  border-color: #E7BF62 !important;
+}
+
+.title-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid var(--border-soft);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--accent-dark);
+}
+
+.banner_night .title-pill {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #FFE49E;
+}
+
+/* Customize Studio UI */
+.studio-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 4px 0 10px;
+  margin-top: 14px;
+}
+
+.studio-tab {
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1.5px solid var(--border-soft);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-sub);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.studio-tab.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.cosmetic-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.cosmetic-item {
+  position: relative;
+  background: #FFFFFF;
+  border: 2px solid var(--border-soft);
+  border-radius: 18px;
+  padding: 12px 8px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+
+.cosmetic-item:active {
+  transform: scale(0.97);
+}
+
+.cosmetic-item.equipped {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.cosmetic-item.locked {
+  background: var(--bg-soft);
+  opacity: 0.72;
+}
+
+.cosmetic-badge-eq {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #FFFFFF;
+}
+
+.cosmetic-preview {
+  font-size: 30px;
+  line-height: 1.1;
+}
+
+.cosmetic-swatch {
+  width: 44px;
+  height: 28px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-soft);
+}
+
+.cosmetic-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.cosmetic-unlock {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-sub);
+  line-height: 1.3;
+}
+
 

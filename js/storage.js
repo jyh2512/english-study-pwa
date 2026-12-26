@@ -55,7 +55,14 @@
       wrongNotes: [],       // 중2 오답노트 [{ id, category, question, choices, answerIndex, explanation, wrongCount, resolved, lastWrongAt }]
       cheersReceived: 0,
       lastVisitDate: null,
-      pin: null             // 개인 4자리 로그인 비밀번호
+      pin: null,             // 개인 4자리 로그인 비밀번호
+      profileStyle: {
+        frame: 'frame_basic',
+        banner: 'banner_basic',
+        title: 'title_sprout',
+        charm: 'charm_none'
+      },
+      seenCosmetics: []      // 이미 알림 확인한 해금 꾸미기 아이템 ID
     };
   }
 
@@ -102,9 +109,30 @@
         ...defaults,
         ...parsed,
         profiles: {
-          g3: { ...defaults.profiles.g3, ...(parsed.profiles && parsed.profiles.g3) },
-          g5: { ...defaults.profiles.g5, ...(parsed.profiles && parsed.profiles.g5) },
-          g8: { ...defaults.profiles.g8, ...(parsed.profiles && parsed.profiles.g8) }
+          g3: {
+            ...defaults.profiles.g3,
+            ...(parsed.profiles && parsed.profiles.g3),
+            profileStyle: {
+              ...defaults.profiles.g3.profileStyle,
+              ...(parsed.profiles && parsed.profiles.g3 && parsed.profiles.g3.profileStyle)
+            }
+          },
+          g5: {
+            ...defaults.profiles.g5,
+            ...(parsed.profiles && parsed.profiles.g5),
+            profileStyle: {
+              ...defaults.profiles.g5.profileStyle,
+              ...(parsed.profiles && parsed.profiles.g5 && parsed.profiles.g5.profileStyle)
+            }
+          },
+          g8: {
+            ...defaults.profiles.g8,
+            ...(parsed.profiles && parsed.profiles.g8),
+            profileStyle: {
+              ...defaults.profiles.g8.profileStyle,
+              ...(parsed.profiles && parsed.profiles.g8 && parsed.profiles.g8.profileStyle)
+            }
+          }
         }
       };
       return merged;
@@ -189,6 +217,43 @@
       p.displayName = trimmed;
       saveState(state);
     }
+  }
+
+  function updateProfileStyle(profileId, patch) {
+    const p = getProfile(profileId);
+    if (!p || !patch) return;
+    if (patch.avatar) {
+      p.avatar = patch.avatar;
+    }
+    p.profileStyle = {
+      ...(p.profileStyle || {}),
+      ...(patch.frame ? { frame: patch.frame } : {}),
+      ...(patch.banner ? { banner: patch.banner } : {}),
+      ...(patch.title ? { title: patch.title } : {}),
+      ...(patch.charm ? { charm: patch.charm } : {})
+    };
+    saveState(state);
+  }
+
+  function collectNewCosmetics(profileId) {
+    const p = getProfile(profileId);
+    if (!p || !global.AppCosmetics) return [];
+    const seen = new Set(p.seenCosmetics || []);
+    const all = global.AppCosmetics.getAllItems();
+    const newlyUnlocked = [];
+    all.forEach((item) => {
+      if (item.unlock && item.unlock.type !== 'free' && global.AppCosmetics.isUnlocked(p, item)) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          newlyUnlocked.push(item);
+        }
+      }
+    });
+    if (newlyUnlocked.length > 0) {
+      p.seenCosmetics = Array.from(seen);
+      saveState(state);
+    }
+    return newlyUnlocked;
   }
 
   /**
@@ -476,6 +541,8 @@
     clearAutoLogin,
     getAutoLoginProfileId,
     renameProfile,
+    updateProfileStyle,
+    collectNewCosmetics,
     checkStreakOnVisit,
     addXp,
     completeStage,
