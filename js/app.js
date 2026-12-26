@@ -100,6 +100,7 @@
 
     selectProfile(profileId, options = {}) {
       this.activeProfileId = profileId;
+      global.AppStorage.setLastProfileId(profileId);
       this.activeTab = 'map';
       this.activeStageId = null;
       const streakCheck = global.AppStorage.checkStreakOnVisit(profileId);

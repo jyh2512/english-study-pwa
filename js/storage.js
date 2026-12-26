@@ -97,6 +97,7 @@
       soundEnabled: true,
       activeProfileId: null,
       autoLoginProfileId: null,
+      lastProfileId: null,
       profileOrder: [],
       profiles: {},
       syncedPeers: [] // 다른 기기에서 진도 공유 링크로 추가된 실제 친구/가족 당일 진도
@@ -167,12 +168,16 @@
       const autoId = parsed.autoLoginProfileId && profiles[parsed.autoLoginProfileId]
         ? parsed.autoLoginProfileId
         : null;
+      const lastId = parsed.lastProfileId && profiles[parsed.lastProfileId]
+        ? parsed.lastProfileId
+        : (autoId || order[0] || null);
 
       return {
         ...defaults,
         ...parsed,
         version: 4,
         autoLoginProfileId: autoId,
+        lastProfileId: lastId,
         profileOrder: order,
         profiles,
         syncedPeers: Array.isArray(parsed.syncedPeers) ? parsed.syncedPeers : []
@@ -222,6 +227,7 @@
     });
     state.profiles[id] = p;
     state.profileOrder.push(id);
+    state.lastProfileId = id;
     saveState(state);
     return p;
   }
@@ -232,6 +238,7 @@
     state.profileOrder = state.profileOrder.filter((id) => id !== profileId);
     if (state.autoLoginProfileId === profileId) state.autoLoginProfileId = null;
     if (state.activeProfileId === profileId) state.activeProfileId = null;
+    if (state.lastProfileId === profileId) state.lastProfileId = state.profileOrder[0] || null;
     saveState(state);
     return true;
   }
@@ -420,7 +427,23 @@
 
   function setAutoLogin(profileId) {
     state.autoLoginProfileId = profileId || null;
+    if (profileId) state.lastProfileId = profileId;
     saveState(state);
+  }
+
+  function setLastProfileId(profileId) {
+    if (profileId && state.profiles[profileId]) {
+      state.lastProfileId = profileId;
+      saveState(state);
+    }
+  }
+
+  function getLastProfile() {
+    if (state.lastProfileId && state.profiles[state.lastProfileId]) {
+      return state.profiles[state.lastProfileId];
+    }
+    const all = getAllProfiles();
+    return all.length > 0 ? all[0] : null;
   }
 
   function clearAutoLogin() {
@@ -800,6 +823,8 @@
     verifyProfilePin,
     resetProfilePin,
     setAutoLogin,
+    setLastProfileId,
+    getLastProfile,
     clearAutoLogin,
     getAutoLoginProfileId,
     renameProfile,
