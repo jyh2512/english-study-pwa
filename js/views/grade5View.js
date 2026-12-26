@@ -8,24 +8,26 @@
     return copy;
   }
 
-  function renderStage(container, app, stage) {
+  function renderStage(container, app, stage, profileId) {
+    const pid = profileId || app.activeProfileId;
     if (stage.type === 'flashcards') {
-      renderFlashcardsStage(container, app, stage);
+      renderFlashcardsStage(container, app, stage, pid);
     } else if (stage.type === 'sentence') {
-      renderSentenceStage(container, app, stage);
+      renderSentenceStage(container, app, stage, pid);
     } else {
-      renderReadingStage(container, app, stage);
+      renderReadingStage(container, app, stage, pid);
     }
   }
 
-  /* 1. 교과 필수 영단어 플래시카드 */
-  function renderFlashcardsStage(container, app, stage) {
+  /* 1. 교과 필수 영단어 플래시카드 (단어/예문 모두 천천히 듣기 지원) */
+  function renderFlashcardsStage(container, app, stage, profileId) {
     const esc = global.AppFeedback.escapeHtml;
     const queue = stage.cards.map((c) => ({ ...c, isRetry: false }));
     const initialCount = queue.length;
     let cursor = 0;
     let firstKnown = 0;
     let sessionXp = 0;
+    let sessionPoints = 0;
     let goalReachedFlag = false;
     let earnedBadges = [];
 
@@ -44,7 +46,7 @@
             <span class="phonics-pill">${esc(card.pos)}</span>
             <h2 class="word-big" style="margin-top:10px;">${esc(card.word)}</h2>
             <div class="tts-row" style="margin-top:16px;">
-              <button type="button" class="tts-btn" id="fc-speak">🔊 발음 듣기</button>
+              <button type="button" class="tts-btn" id="fc-speak">🔊 단어 듣기</button>
               <button type="button" class="tts-btn" id="fc-speak-slow">🐢 천천히</button>
             </div>
             <div class="flashcard-hint">카드를 누르면 뜻과 예문이 나와요 👆</div>
@@ -56,18 +58,23 @@
             <div class="example-box" style="width:100%;">
               <div style="font-weight:800;">${esc(card.example)}</div>
               <div style="font-size:12.5px; color:var(--text-sub); margin-top:3px;">${esc(card.exampleKo)}</div>
-              <button type="button" class="tts-btn" id="fc-speak-ex" style="margin-top:8px; padding:6px 12px; font-size:12px;">💬 예문 듣기</button>
+              <div class="tts-row" style="margin-top:8px;">
+                <button type="button" class="tts-btn" id="fc-speak-ex" style="padding:6px 12px; font-size:12px;">💬 문장 듣기</button>
+                <button type="button" class="tts-btn" id="fc-speak-ex-slow" style="padding:6px 12px; font-size:12px;">🐢 문장 천천히</button>
+              </div>
             </div>
             <div class="flashcard-hint">다시 누르면 앞면으로 돌아가요</div>
           `;
         }
 
         const sp = cardEl.querySelector('#fc-speak');
-        if (sp) sp.onclick = (e) => { e.stopPropagation(); global.AppSpeech.speak(card.word); };
+        if (sp) sp.onclick = (e) => { e.stopPropagation(); global.AppSpeech.speak(card.word, { slow: false }); };
         const sps = cardEl.querySelector('#fc-speak-slow');
         if (sps) sps.onclick = (e) => { e.stopPropagation(); global.AppSpeech.speak(card.word, { slow: true }); };
         const spx = cardEl.querySelector('#fc-speak-ex');
-        if (spx) spx.onclick = (e) => { e.stopPropagation(); global.AppSpeech.speak(card.example); };
+        if (spx) spx.onclick = (e) => { e.stopPropagation(); global.AppSpeech.speak(card.example, { slow: false }); };
+        const spxs = cardEl.querySelector('#fc-speak-ex-slow');
+        if (spxs) spxs.onclick = (e) => { e.stopPropagation(); global.AppSpeech.speak(card.example, { slow: true }); };
       }
 
       container.innerHTML = `
@@ -110,13 +117,14 @@
       container.querySelector('#btn-know').onclick = () => {
         if (!card.isRetry) firstKnown += 1;
         sessionXp += 5;
-        global.AppStorage.markMasteredWord('g5', card.word);
-        const res = global.AppStorage.addXp('g5', 5, { correctCount: 1 });
+        global.AppStorage.markMasteredWord(profileId, card.word);
+        const res = global.AppStorage.addXp(profileId, 5, { correctCount: 1 });
+        sessionPoints += res.pointsGained;
         if (res.goalJustReached) goalReachedFlag = true;
         earnedBadges = earnedBadges.concat(res.newBadges);
 
         if (card.isRetry) {
-          const hRes = global.AppStorage.recoverHeart('g5', 1);
+          const hRes = global.AppStorage.recoverHeart(profileId, 1);
           if (hRes.gained > 0) global.AppFeedback.showToast('❤️ 복습 완료! 하트 +1 회복!');
         }
         app.refreshHeader();
@@ -132,13 +140,16 @@
       } else {
         const accuracy = Math.round((firstKnown / initialCount) * 100);
         sessionXp += 10;
-        const res = global.AppStorage.addXp('g5', 10);
+        const res = global.AppStorage.addXp(profileId, 10);
+        sessionPoints += res.pointsGained;
         if (res.goalJustReached) goalReachedFlag = true;
-        const done = global.AppStorage.completeStage('g5', stage.id, accuracy);
+        const done = global.AppStorage.completeStage(profileId, stage.id, accuracy);
+        sessionPoints += done.stageBonusPoints;
         app.refreshHeader();
         global.AppFeedback.showStageCompleteModal({
           stageTitle: stage.title,
           xpEarned: sessionXp,
+          pointsEarned: sessionPoints,
           accuracy,
           newBadges: [...earnedBadges, ...res.newBadges, ...done.newBadges],
           goalJustReached: goalReachedFlag,
@@ -150,8 +161,8 @@
     draw();
   }
 
-  /* 2. 단어 카드 눌러 문장 배열하기 */
-  function renderSentenceStage(container, app, stage) {
+  /* 2. 단어 카드 눌러 문장 배열하기 (문장 보통/천천히 듣기 지원) */
+  function renderSentenceStage(container, app, stage, profileId) {
     const esc = global.AppFeedback.escapeHtml;
     const queue = stage.items.map((it) => ({ ...it, isRetry: false }));
     const initialCount = queue.length;
@@ -159,6 +170,7 @@
     let firstPassCorrect = 0;
     let combo = 0;
     let sessionXp = 0;
+    let sessionPoints = 0;
     let goalReachedFlag = false;
     let earnedBadges = [];
 
@@ -187,26 +199,22 @@
             <h2 class="section-title" style="font-size:18px;">"${esc(item.korean)}"</h2>
 
             <div class="helper-toggle-row">
-              <button type="button" class="tts-btn" id="btn-listen-sen" style="padding:6px 12px; font-size:12px;">🔊 문장 듣기 힌트</button>
-              <button type="button" class="tts-btn" id="btn-hint-sen" style="padding:6px 12px; font-size:12px;">💡 어순 힌트</button>
+              <button type="button" class="tts-btn" id="btn-listen-sen" style="padding:6px 11px; font-size:12px;">🔊 문장 듣기</button>
+              <button type="button" class="tts-btn" id="btn-listen-sen-slow" style="padding:6px 11px; font-size:12px;">🐢 문장 천천히</button>
+              <button type="button" class="tts-btn" id="btn-hint-sen" style="padding:6px 11px; font-size:12px;">💡 어순 힌트</button>
             </div>
             ${showHint ? `<div class="helper-panel">💡 ${esc(item.hint)}</div>` : ''}
 
             <div class="answer-tray" id="answer-tray">
               ${picked.length === 0
                 ? `<span class="answer-tray-placeholder">아래 단어 카드를 눌러 여기에 문장을 채워 보세요</span>`
-                : picked.map((tok, idx) => `
-                    <button type="button" class="word-chip in-tray" data-pick-idx="${idx}">${esc(tok.word)}</button>
-                  `).join('')
-              }
+                : picked.map((tok, idx) => `<button type="button" class="word-chip in-tray" data-pick-idx="${idx}">${esc(tok.word)}</button>`).join('')}
             </div>
 
             <div class="word-bank">
               ${tokens.map((tok) => {
                 const isUsed = picked.some((p) => p.key === tok.key);
-                return `
-                  <button type="button" class="word-chip bank-chip ${isUsed ? 'used' : ''}" data-key="${esc(tok.key)}">${esc(tok.word)}</button>
-                `;
+                return `<button type="button" class="word-chip bank-chip ${isUsed ? 'used' : ''}" data-key="${esc(tok.key)}">${esc(tok.word)}</button>`;
               }).join('')}
             </div>
 
@@ -223,15 +231,9 @@
           global.AppFeedback.hideBanner();
           app.exitStage();
         };
-
-        container.querySelector('#btn-listen-sen').onclick = () => {
-          global.AppSpeech.speak(item.answer.join(' '), { slow: true });
-        };
-
-        container.querySelector('#btn-hint-sen').onclick = () => {
-          showHint = !showHint;
-          renderBuilder();
-        };
+        container.querySelector('#btn-listen-sen').onclick = () => global.AppSpeech.speak(item.answer.join(' '), { slow: false });
+        container.querySelector('#btn-listen-sen-slow').onclick = () => global.AppSpeech.speak(item.answer.join(' '), { slow: true });
+        container.querySelector('#btn-hint-sen').onclick = () => { showHint = !showHint; renderBuilder(); };
 
         container.querySelectorAll('.bank-chip').forEach((btn) => {
           btn.onclick = () => {
@@ -268,18 +270,25 @@
           const isCorrect = userSen === answerSen;
           global.AppSpeech.speak(answerSen);
 
+          const expObj = {
+            translation: item.korean,
+            explanation: item.explanation || item.hint,
+            tip: item.tip || '영어는 [누가 + 무엇을 한다 + 나머지] 순서로 말해요!'
+          };
+
           if (isCorrect) {
             if (!item.isRetry) firstPassCorrect += 1;
             combo += 1;
             const gain = combo >= 3 ? 8 : 6;
             sessionXp += gain;
-            const xpRes = global.AppStorage.addXp('g5', gain, { correctCount: 1, combo });
+            const xpRes = global.AppStorage.addXp(profileId, gain, { correctCount: 1, combo });
+            sessionPoints += xpRes.pointsGained;
             if (xpRes.goalJustReached) goalReachedFlag = true;
             earnedBadges = earnedBadges.concat(xpRes.newBadges);
 
             let extra = '';
             if (item.isRetry) {
-              const hRes = global.AppStorage.recoverHeart('g5', 1);
+              const hRes = global.AppStorage.recoverHeart(profileId, 1);
               if (hRes.gained > 0) extra = ' (복습 성공! 하트 +1 ❤️)';
             }
             app.refreshHeader();
@@ -287,31 +296,31 @@
             if (combo >= 2) {
               if (global.AppSound) global.AppSound.combo(combo);
               global.AppFeedback.showCombo(combo);
-            } else {
-              if (global.AppSound) global.AppSound.correct();
+            } else if (global.AppSound) {
+              global.AppSound.correct();
             }
 
             global.AppFeedback.showBanner({
               type: 'success',
               title: global.AppBadges.pickCorrectCheer(),
-              message: `${answerSen}${extra}`,
-              xpText: `+${gain} XP`,
+              htmlMessage: global.AppCurriculum.buildBeginnerExplanationHtml(expObj, answerSen + extra),
+              xpText: `+${gain} XP · 🪙 +${xpRes.pointsGained} P`,
               buttonText: cursor + 1 < queue.length ? '다음 문장' : '완료하기',
               onContinue: advance
             });
           } else {
             combo = 0;
             if (global.AppSound) global.AppSound.wrong();
-            global.AppStorage.loseHeart('g5');
+            global.AppStorage.loseHeart(profileId);
             app.refreshHeader();
             queue.push({ ...item, isRetry: true });
 
             global.AppFeedback.showBanner({
               type: 'error',
               title: global.AppBadges.pickWrongCheer(),
-              message: `올바른 문장: "${answerSen}"`,
+              htmlMessage: global.AppCurriculum.buildBeginnerExplanationHtml(expObj, answerSen),
               xpText: '끝에서 다시 풀기 🔁',
-              buttonText: '기억했어요!',
+              buttonText: '이해했어요!',
               onContinue: advance
             });
           }
@@ -328,14 +337,17 @@
       } else {
         const accuracy = Math.round((firstPassCorrect / initialCount) * 100);
         sessionXp += 10;
-        const res = global.AppStorage.addXp('g5', 10);
+        const res = global.AppStorage.addXp(profileId, 10);
+        sessionPoints += res.pointsGained;
         if (res.goalJustReached) goalReachedFlag = true;
-        const done = global.AppStorage.completeStage('g5', stage.id, accuracy);
+        const done = global.AppStorage.completeStage(profileId, stage.id, accuracy);
+        sessionPoints += done.stageBonusPoints;
         app.refreshHeader();
 
         global.AppFeedback.showStageCompleteModal({
           stageTitle: stage.title,
           xpEarned: sessionXp,
+          pointsEarned: sessionPoints,
           accuracy,
           newBadges: [...earnedBadges, ...res.newBadges, ...done.newBadges],
           goalJustReached: goalReachedFlag,
@@ -347,8 +359,8 @@
     draw();
   }
 
-  /* 3. 짧은 리딩 + 빈칸 채우기 */
-  function renderReadingStage(container, app, stage) {
+  /* 3. 짧은 리딩 + 빈칸 채우기 (지문 듣기 / 천천히 듣기 / 멈추기 완벽 지원) */
+  function renderReadingStage(container, app, stage, profileId) {
     const esc = global.AppFeedback.escapeHtml;
     const queue = stage.questions.map((q) => ({ ...q, isRetry: false }));
     const initialCount = queue.length;
@@ -356,6 +368,7 @@
     let firstPassCorrect = 0;
     let combo = 0;
     let sessionXp = 0;
+    let sessionPoints = 0;
     let goalReachedFlag = false;
     let earnedBadges = [];
     let showTranslation = false;
@@ -382,9 +395,10 @@
             ${esc(stage.fullText)}
           </div>
           <div class="helper-toggle-row">
-            <button type="button" class="tts-btn" id="btn-read-all" style="padding:6px 12px; font-size:12px;">🔊 지문 듣기</button>
-            <button type="button" class="tts-btn" id="btn-read-slow" style="padding:6px 12px; font-size:12px;">🐢 천천히</button>
-            <button type="button" class="tts-btn" id="btn-toggle-tr" style="padding:6px 12px; font-size:12px;">🇰🇷 해석 ${showTranslation ? '숨기기' : '보기'}</button>
+            <button type="button" class="tts-btn" id="btn-read-all" style="padding:6px 11px; font-size:12px;">🔊 지문 듣기</button>
+            <button type="button" class="tts-btn" id="btn-read-slow" style="padding:6px 11px; font-size:12px;">🐢 지문 천천히</button>
+            <button type="button" class="tts-btn" id="btn-read-stop" style="padding:6px 11px; font-size:12px;">⏹ 멈추기</button>
+            <button type="button" class="tts-btn" id="btn-toggle-tr" style="padding:6px 11px; font-size:12px;">🇰🇷 해석 ${showTranslation ? '숨기기' : '보기'}</button>
           </div>
           ${showTranslation ? `<div class="helper-panel">${esc(stage.translation)}</div>` : ''}
         </div>
@@ -410,12 +424,10 @@
         global.AppFeedback.hideBanner();
         app.exitStage();
       };
-      container.querySelector('#btn-read-all').onclick = () => global.AppSpeech.speak(stage.fullText);
+      container.querySelector('#btn-read-all').onclick = () => global.AppSpeech.speak(stage.fullText, { slow: false });
       container.querySelector('#btn-read-slow').onclick = () => global.AppSpeech.speak(stage.fullText, { slow: true });
-      container.querySelector('#btn-toggle-tr').onclick = () => {
-        showTranslation = !showTranslation;
-        draw();
-      };
+      container.querySelector('#btn-read-stop').onclick = () => global.AppSpeech.stop();
+      container.querySelector('#btn-toggle-tr').onclick = () => { showTranslation = !showTranslation; draw(); };
 
       container.querySelectorAll('.choice-btn').forEach((btn) => {
         btn.onclick = () => {
@@ -423,8 +435,9 @@
           answered = true;
           const chosen = Number(btn.dataset.idx);
           const isCorrect = chosen === q.answerIndex;
+          const correctText = q.choices[q.answerIndex];
           const slot = container.querySelector('#blank-slot');
-          if (slot) slot.textContent = q.choices[q.answerIndex];
+          if (slot) slot.textContent = correctText;
 
           if (isCorrect) {
             btn.classList.add('correct');
@@ -432,13 +445,14 @@
             combo += 1;
             const gain = combo >= 3 ? 8 : 6;
             sessionXp += gain;
-            const xpRes = global.AppStorage.addXp('g5', gain, { correctCount: 1, combo });
+            const xpRes = global.AppStorage.addXp(profileId, gain, { correctCount: 1, combo });
+            sessionPoints += xpRes.pointsGained;
             if (xpRes.goalJustReached) goalReachedFlag = true;
             earnedBadges = earnedBadges.concat(xpRes.newBadges);
 
             let extra = '';
             if (q.isRetry) {
-              const hRes = global.AppStorage.recoverHeart('g5', 1);
+              const hRes = global.AppStorage.recoverHeart(profileId, 1);
               if (hRes.gained > 0) extra = ' (복습 성공! 하트 +1 ❤️)';
             }
             app.refreshHeader();
@@ -446,15 +460,15 @@
             if (combo >= 2) {
               if (global.AppSound) global.AppSound.combo(combo);
               global.AppFeedback.showCombo(combo);
-            } else {
-              if (global.AppSound) global.AppSound.correct();
+            } else if (global.AppSound) {
+              global.AppSound.correct();
             }
 
             global.AppFeedback.showBanner({
               type: 'success',
               title: global.AppBadges.pickCorrectCheer(),
-              message: `${q.explanation}${extra}`,
-              xpText: `+${gain} XP`,
+              htmlMessage: global.AppCurriculum.buildBeginnerExplanationHtml(q, correctText + extra),
+              xpText: `+${gain} XP · 🪙 +${xpRes.pointsGained} P`,
               buttonText: cursor + 1 < queue.length ? '다음 빈칸' : '완료하기',
               onContinue: advance
             });
@@ -465,16 +479,21 @@
 
             combo = 0;
             if (global.AppSound) global.AppSound.wrong();
-            global.AppStorage.loseHeart('g5');
+            global.AppStorage.loseHeart(profileId);
+            global.AppStorage.recordWrongNote(profileId, {
+              ...q,
+              category: '리딩 빈칸',
+              question: `${q.prompt} — ${q.sentenceBefore} ( ___ ) ${q.sentenceAfter}`
+            });
             app.refreshHeader();
             queue.push({ ...q, isRetry: true });
 
             global.AppFeedback.showBanner({
               type: 'error',
               title: global.AppBadges.pickWrongCheer(),
-              message: `정답은 "${q.choices[q.answerIndex]}"예요. ${q.explanation}`,
-              xpText: '끝에서 다시 풀기 🔁',
-              buttonText: '알겠어요!',
+              htmlMessage: global.AppCurriculum.buildBeginnerExplanationHtml(q, correctText),
+              xpText: '오답노트 저장 + 다시 풀기 🔁',
+              buttonText: '이해했어요!',
               onContinue: advance
             });
           }
@@ -489,13 +508,16 @@
       } else {
         const accuracy = Math.round((firstPassCorrect / initialCount) * 100);
         sessionXp += 10;
-        const res = global.AppStorage.addXp('g5', 10);
+        const res = global.AppStorage.addXp(profileId, 10);
+        sessionPoints += res.pointsGained;
         if (res.goalJustReached) goalReachedFlag = true;
-        const done = global.AppStorage.completeStage('g5', stage.id, accuracy);
+        const done = global.AppStorage.completeStage(profileId, stage.id, accuracy);
+        sessionPoints += done.stageBonusPoints;
         app.refreshHeader();
         global.AppFeedback.showStageCompleteModal({
           stageTitle: stage.title,
           xpEarned: sessionXp,
+          pointsEarned: sessionPoints,
           accuracy,
           newBadges: [...earnedBadges, ...res.newBadges, ...done.newBadges],
           goalJustReached: goalReachedFlag,

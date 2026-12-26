@@ -8,27 +8,30 @@
     return copy;
   }
 
-  function renderStage(container, app, stage) {
+  function renderStage(container, app, stage, profileId) {
+    const pid = profileId || app.activeProfileId;
     if (stage.type === 'cards') {
-      renderCardsStage(container, app, stage);
+      renderCardsStage(container, app, stage, pid);
     } else if (stage.type === 'match') {
-      renderMatchStage(container, app, stage);
+      renderMatchStage(container, app, stage, pid);
     } else {
-      renderQuizStage(container, app, stage);
+      renderQuizStage(container, app, stage, pid);
     }
   }
 
-  /* 1. 그림·이모지 카드 & 영어 듣기 */
-  function renderCardsStage(container, app, stage) {
+  /* 1. 그림·이모지 카드 & 단어/문장 느리게 듣기 */
+  function renderCardsStage(container, app, stage, profileId) {
     const esc = global.AppFeedback.escapeHtml;
     const items = stage.items;
     let index = 0;
     let sessionXp = 0;
+    let sessionPoints = 0;
 
     function draw() {
       const item = items[index];
       global.AppSpeech.prefetchWord(item.word);
       const pct = Math.round(((index + 1) / items.length) * 100);
+
       container.innerHTML = `
         <div class="session-top">
           <button type="button" class="icon-btn" id="exit-stage" aria-label="나가기">✕</button>
@@ -46,53 +49,52 @@
 
           <div class="tts-row" style="margin-top:12px;">
             <button type="button" class="tts-btn" id="btn-speak-normal">🔊 단어 듣기</button>
-            <button type="button" class="tts-btn" id="btn-speak-slow">🐢 천천히</button>
+            <button type="button" class="tts-btn" id="btn-speak-slow">🐢 단어 천천히</button>
           </div>
 
           <div class="example-box">
             <div style="font-weight:800; color:var(--text-main);">${esc(item.example)}</div>
             <div style="font-size:12.5px; color:var(--text-sub); margin-top:3px;">${esc(item.exampleKo)}</div>
-            <button type="button" class="tts-btn" id="btn-speak-example" style="margin-top:8px; padding:6px 12px; font-size:12px;">
-              💬 예문 듣기
-            </button>
+            <div class="tts-row" style="margin-top:8px;">
+              <button type="button" class="tts-btn" id="btn-speak-example" style="padding:6px 12px; font-size:12px;">💬 문장 듣기</button>
+              <button type="button" class="tts-btn" id="btn-speak-example-slow" style="padding:6px 12px; font-size:12px;">🐢 문장 천천히</button>
+            </div>
           </div>
         </div>
 
         <div style="margin-top:16px;">
           <button type="button" class="btn btn-primary btn-full" id="btn-next-card">
-            ${index + 1 < items.length ? '따라 읽었어요! 다음 카드 (+5 XP)' : '모두 배웠어요! 완료하기 (+10 XP)'}
+            ${index + 1 < items.length ? '따라 읽었어요! 다음 카드 (+5 XP · +10 P)' : '모두 배웠어요! 완료하기 (+10 XP)'}
           </button>
         </div>
       `;
 
-      // 카드가 열릴 때 살짝 들려주기 (사용자 클릭 흐름 직후라 자연스러움)
       container.querySelector('#exit-stage').onclick = () => app.exitStage();
-      container.querySelector('#btn-speak-normal').onclick = () => {
-        global.AppSpeech.speak(item.word, { slow: false });
-      };
-      container.querySelector('#btn-speak-slow').onclick = () => {
-        global.AppSpeech.speak(item.word, { slow: true });
-      };
-      container.querySelector('#btn-speak-example').onclick = () => {
-        global.AppSpeech.speak(item.example, { slow: false });
-      };
+      container.querySelector('#btn-speak-normal').onclick = () => global.AppSpeech.speak(item.word, { slow: false });
+      container.querySelector('#btn-speak-slow').onclick = () => global.AppSpeech.speak(item.word, { slow: true });
+      container.querySelector('#btn-speak-example').onclick = () => global.AppSpeech.speak(item.example, { slow: false });
+      container.querySelector('#btn-speak-example-slow').onclick = () => global.AppSpeech.speak(item.example, { slow: true });
 
       container.querySelector('#btn-next-card').onclick = () => {
         const gain = index + 1 < items.length ? 5 : 10;
         sessionXp += gain;
-        const xpRes = global.AppStorage.addXp('g3', gain, { correctCount: 1 });
+        const xpRes = global.AppStorage.addXp(profileId, gain, { correctCount: 1 });
+        sessionPoints += xpRes.pointsGained;
         app.refreshHeader();
 
         if (index + 1 < items.length) {
           if (global.AppSound) global.AppSound.correct();
-          global.AppFeedback.showToast(`👏 잘 따라 읽었어요! +${gain} XP`);
+          global.AppFeedback.showToast(`👏 잘 따라 읽었어요! +${gain} XP · 🪙 +${xpRes.pointsGained} P`);
           index += 1;
           draw();
         } else {
-          const done = global.AppStorage.completeStage('g3', stage.id, 100);
+          const done = global.AppStorage.completeStage(profileId, stage.id, 100);
+          sessionPoints += done.stageBonusPoints;
+          app.refreshHeader();
           global.AppFeedback.showStageCompleteModal({
             stageTitle: stage.title,
             xpEarned: sessionXp,
+            pointsEarned: sessionPoints,
             accuracy: 100,
             sticker: done.earnedSticker,
             newBadges: [...xpRes.newBadges, ...done.newBadges],
@@ -107,20 +109,19 @@
   }
 
   /* 2. 파닉스·기초 단어 짝 맞추기 */
-  function renderMatchStage(container, app, stage) {
+  function renderMatchStage(container, app, stage, profileId) {
     const esc = global.AppFeedback.escapeHtml;
     let roundIndex = 0;
     let totalAttempts = 0;
     let correctMatches = 0;
     let combo = 0;
     let sessionXp = 0;
+    let sessionPoints = 0;
     let goalReachedFlag = false;
     let earnedBadges = [];
     let missedPairs = [];
-    let isRetryRound = false;
 
     function startRound(pairs, instruction, retryMode) {
-      isRetryRound = retryMode;
       const leftList = shuffle(pairs);
       const rightList = shuffle(pairs);
       const matchedIds = new Set();
@@ -152,22 +153,14 @@
                 ${leftList.map((p) => {
                   const isM = matchedIds.has(p.id);
                   const isS = selectedLeft === p.id;
-                  return `
-                    <button type="button" class="match-tile left-tile ${isM ? 'matched' : ''} ${isS ? 'selected' : ''}" data-id="${p.id}" ${isM ? 'disabled' : ''}>
-                      ${esc(p.left)}
-                    </button>
-                  `;
+                  return `<button type="button" class="match-tile left-tile ${isM ? 'matched' : ''} ${isS ? 'selected' : ''}" data-id="${p.id}" ${isM ? 'disabled' : ''}>${esc(p.left)}</button>`;
                 }).join('')}
               </div>
               <div class="match-col">
                 ${rightList.map((p) => {
                   const isM = matchedIds.has(p.id);
                   const isS = selectedRight === p.id;
-                  return `
-                    <button type="button" class="match-tile right-tile ${isM ? 'matched' : ''} ${isS ? 'selected' : ''}" data-id="${p.id}" ${isM ? 'disabled' : ''}>
-                      🔊 ${esc(p.right)}
-                    </button>
-                  `;
+                  return `<button type="button" class="match-tile right-tile ${isM ? 'matched' : ''} ${isS ? 'selected' : ''}" data-id="${p.id}" ${isM ? 'disabled' : ''}>🔊 ${esc(p.right)}</button>`;
                 }).join('')}
               </div>
             </div>
@@ -175,7 +168,6 @@
         `;
 
         container.querySelector('#exit-stage').onclick = () => app.exitStage();
-
         container.querySelectorAll('.left-tile').forEach((btn) => {
           btn.onclick = () => {
             if (locked) return;
@@ -184,7 +176,6 @@
             checkPair();
           };
         });
-
         container.querySelectorAll('.right-tile').forEach((btn) => {
           btn.onclick = () => {
             if (locked) return;
@@ -197,10 +188,7 @@
       }
 
       function checkPair() {
-        if (!selectedLeft || !selectedRight) {
-          draw();
-          return;
-        }
+        if (!selectedLeft || !selectedRight) { draw(); return; }
         totalAttempts += 1;
         if (selectedLeft === selectedRight) {
           matchedIds.add(selectedLeft);
@@ -208,23 +196,22 @@
           combo += 1;
           const gain = combo >= 3 ? 7 : 5;
           sessionXp += gain;
-          const res = global.AppStorage.addXp('g3', gain, { correctCount: 1, combo });
+          const res = global.AppStorage.addXp(profileId, gain, { correctCount: 1, combo });
+          sessionPoints += res.pointsGained;
           if (res.goalJustReached) goalReachedFlag = true;
           earnedBadges = earnedBadges.concat(res.newBadges);
 
           if (retryMode) {
-            const hRes = global.AppStorage.recoverHeart('g3', 1);
-            if (hRes.gained > 0) {
-              global.AppFeedback.showToast('❤️ 복습 성공으로 하트 1개를 되찾았어요!');
-            }
+            const hRes = global.AppStorage.recoverHeart(profileId, 1);
+            if (hRes.gained > 0) global.AppFeedback.showToast('❤️ 복습 성공으로 하트 1개를 되찾았어요!');
           }
           app.refreshHeader();
 
           if (combo >= 3) {
             if (global.AppSound) global.AppSound.combo(combo);
             global.AppFeedback.showCombo(combo);
-          } else {
-            if (global.AppSound) global.AppSound.correct();
+          } else if (global.AppSound) {
+            global.AppSound.correct();
           }
 
           selectedLeft = null;
@@ -250,13 +237,11 @@
         } else {
           combo = 0;
           if (global.AppSound) global.AppSound.wrong();
-          global.AppStorage.loseHeart('g3');
+          global.AppStorage.loseHeart(profileId);
           app.refreshHeader();
 
           const leftPair = pairs.find((p) => p.id === selectedLeft);
-          if (leftPair && !retryMode) {
-            missedPairs.push(leftPair);
-          }
+          if (leftPair && !retryMode) missedPairs.push(leftPair);
 
           locked = true;
           draw();
@@ -282,14 +267,17 @@
       const accuracy = totalAttempts > 0 ? Math.min(100, Math.round((correctMatches / totalAttempts) * 100)) : 100;
       const bonusXp = 10;
       sessionXp += bonusXp;
-      const res = global.AppStorage.addXp('g3', bonusXp);
+      const res = global.AppStorage.addXp(profileId, bonusXp);
+      sessionPoints += res.pointsGained;
       if (res.goalJustReached) goalReachedFlag = true;
-      const done = global.AppStorage.completeStage('g3', stage.id, accuracy);
+      const done = global.AppStorage.completeStage(profileId, stage.id, accuracy);
+      sessionPoints += done.stageBonusPoints;
       app.refreshHeader();
 
       global.AppFeedback.showStageCompleteModal({
         stageTitle: stage.title,
         xpEarned: sessionXp,
+        pointsEarned: sessionPoints,
         accuracy,
         sticker: done.earnedSticker,
         newBadges: [...earnedBadges, ...res.newBadges, ...done.newBadges],
@@ -302,8 +290,8 @@
     startRound(first.pairs, first.instruction, false);
   }
 
-  /* 3. 짧은 생활 표현 퀴즈 (틀린 문제 끝에서 자동 다시 풀기 + 하트 회복) */
-  function renderQuizStage(container, app, stage) {
+  /* 3. 짧은 생활 표현 퀴즈 */
+  function renderQuizStage(container, app, stage, profileId) {
     const esc = global.AppFeedback.escapeHtml;
     const queue = stage.questions.map((q) => ({ ...q, isRetry: false }));
     const initialCount = queue.length;
@@ -311,6 +299,7 @@
     let firstPassCorrect = 0;
     let combo = 0;
     let sessionXp = 0;
+    let sessionPoints = 0;
     let goalReachedFlag = false;
     let earnedBadges = [];
 
@@ -334,7 +323,8 @@
           <div style="font-size:56px; line-height:1.1; margin-bottom:10px;">${q.emoji}</div>
           <h2 class="section-title" style="font-size:17px;">${esc(q.situation)}</h2>
           <div class="tts-row" style="margin-top:10px;">
-            <button type="button" class="tts-btn" id="btn-quiz-hint">🔊 힌트 소리 듣기</button>
+            <button type="button" class="tts-btn" id="btn-quiz-listen">🔊 문장 듣기</button>
+            <button type="button" class="tts-btn" id="btn-quiz-slow">🐢 천천히 듣기</button>
           </div>
 
           <div class="choice-list">
@@ -352,10 +342,8 @@
         global.AppFeedback.hideBanner();
         app.exitStage();
       };
-
-      container.querySelector('#btn-quiz-hint').onclick = () => {
-        global.AppSpeech.speak(q.speakText, { slow: true });
-      };
+      container.querySelector('#btn-quiz-listen').onclick = () => global.AppSpeech.speak(q.speakText, { slow: false });
+      container.querySelector('#btn-quiz-slow').onclick = () => global.AppSpeech.speak(q.speakText, { slow: true });
 
       container.querySelectorAll('.choice-btn').forEach((btn) => {
         btn.onclick = () => {
@@ -363,8 +351,8 @@
           answered = true;
           const chosen = Number(btn.dataset.idx);
           const isCorrect = chosen === q.answerIndex;
-
-          global.AppSpeech.speak(q.choices[q.answerIndex]);
+          const correctText = q.choices[q.answerIndex];
+          global.AppSpeech.speak(correctText);
 
           if (isCorrect) {
             btn.classList.add('correct');
@@ -372,13 +360,14 @@
             combo += 1;
             const gain = combo >= 3 ? 7 : 5;
             sessionXp += gain;
-            const xpRes = global.AppStorage.addXp('g3', gain, { correctCount: 1, combo });
+            const xpRes = global.AppStorage.addXp(profileId, gain, { correctCount: 1, combo });
+            sessionPoints += xpRes.pointsGained;
             if (xpRes.goalJustReached) goalReachedFlag = true;
             earnedBadges = earnedBadges.concat(xpRes.newBadges);
 
             let extraMsg = '';
             if (q.isRetry) {
-              const hRes = global.AppStorage.recoverHeart('g3', 1);
+              const hRes = global.AppStorage.recoverHeart(profileId, 1);
               if (hRes.gained > 0) extraMsg = ' (복습 성공! 하트 +1 ❤️)';
             }
             app.refreshHeader();
@@ -386,15 +375,15 @@
             if (combo >= 2) {
               if (global.AppSound) global.AppSound.combo(combo);
               global.AppFeedback.showCombo(combo);
-            } else {
-              if (global.AppSound) global.AppSound.correct();
+            } else if (global.AppSound) {
+              global.AppSound.correct();
             }
 
             global.AppFeedback.showBanner({
               type: 'success',
               title: global.AppBadges.pickCorrectCheer(),
-              message: `${q.explanation}${extraMsg}`,
-              xpText: `+${gain} XP`,
+              htmlMessage: global.AppCurriculum.buildBeginnerExplanationHtml(q, correctText + extraMsg),
+              xpText: `+${gain} XP · 🪙 +${xpRes.pointsGained} P`,
               buttonText: cursor + 1 < queue.length ? '다음 문제' : '완료하기',
               onContinue: advance
             });
@@ -405,18 +394,17 @@
 
             combo = 0;
             if (global.AppSound) global.AppSound.wrong();
-            global.AppStorage.loseHeart('g3');
+            global.AppStorage.loseHeart(profileId);
+            global.AppStorage.recordWrongNote(profileId, { ...q, category: '생활 표현', question: q.situation });
             app.refreshHeader();
-
-            // 끝부분에 자동 다시 풀기 추가
             queue.push({ ...q, isRetry: true });
 
             global.AppFeedback.showBanner({
               type: 'error',
               title: global.AppBadges.pickWrongCheer(),
-              message: `정답: "${q.choices[q.answerIndex]}" · ${q.explanation}`,
-              xpText: '끝에서 다시 풀기 🔁',
-              buttonText: '알겠어요!',
+              htmlMessage: global.AppCurriculum.buildBeginnerExplanationHtml(q, correctText),
+              xpText: '오답노트 저장 + 다시 풀기 🔁',
+              buttonText: '이해했어요!',
               onContinue: advance
             });
           }
@@ -432,14 +420,17 @@
         const accuracy = Math.round((firstPassCorrect / initialCount) * 100);
         const bonusXp = 10;
         sessionXp += bonusXp;
-        const res = global.AppStorage.addXp('g3', bonusXp);
+        const res = global.AppStorage.addXp(profileId, bonusXp);
+        sessionPoints += res.pointsGained;
         if (res.goalJustReached) goalReachedFlag = true;
-        const done = global.AppStorage.completeStage('g3', stage.id, accuracy);
+        const done = global.AppStorage.completeStage(profileId, stage.id, accuracy);
+        sessionPoints += done.stageBonusPoints;
         app.refreshHeader();
 
         global.AppFeedback.showStageCompleteModal({
           stageTitle: stage.title,
           xpEarned: sessionXp,
+          pointsEarned: sessionPoints,
           accuracy,
           sticker: done.earnedSticker,
           newBadges: [...earnedBadges, ...res.newBadges, ...done.newBadges],

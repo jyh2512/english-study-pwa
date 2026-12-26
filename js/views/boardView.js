@@ -1,10 +1,11 @@
 (function (global) {
   function render(container, app, profileId) {
     const p = global.AppStorage.getProfile(profileId);
-    const state = global.AppStorage.getState();
+    const allProfiles = global.AppStorage.getAllProfiles();
     const esc = global.AppFeedback.escapeHtml;
     const weekDays = global.AppStorage.getRecent7Days(profileId);
     const todayXp = global.AppStorage.getTodayXp(profileId);
+    const gm = global.AppCurriculum.getGradeMeta(p.grade);
 
     const weekHtml = weekDays.map((d) => {
       const cls = [
@@ -33,7 +34,7 @@
       `;
     }).join('');
 
-    const stickerSectionHtml = profileId === 'g3'
+    const stickerSectionHtml = gm.band === 'junior'
       ? `
         <div class="card">
           <h3 class="section-title">🌟 내 스티커북 (${p.stickers.length}/${global.AppBadges.stickers.length})</h3>
@@ -54,10 +55,9 @@
       `
       : '';
 
-    const familyRowsHtml = ['g3', 'g5', 'g8'].map((id) => {
-      const member = state.profiles[id];
-      const memberTodayXp = global.AppStorage.getTodayXp(id);
-      const isMe = id === profileId;
+    const familyRowsHtml = allProfiles.map((member) => {
+      const memberTodayXp = global.AppStorage.getTodayXp(member.id);
+      const isMe = member.id === profileId;
       const cos = global.AppCosmetics;
       const titleObj = cos ? cos.getTitleObj(member) : null;
       const avatarHtml = cos ? cos.renderAvatarBadge(member, 'sm') : `<span style="font-size:26px;">${member.avatar}</span>`;
@@ -72,11 +72,11 @@
                 ${isMe ? '<span style="font-size:11px; color:var(--accent-dark);">(나)</span>' : ''}
               </div>
               <div style="font-size:12px; color:var(--text-sub);">
-                🔥 ${member.streak}일 · 오늘 ${memberTodayXp}XP · 누적 ${member.totalXp}XP
+                🔥 ${member.streak}일 · 오늘 ${memberTodayXp}XP · 🪙 ${member.points || 0}P
               </div>
             </div>
           </div>
-          <button type="button" class="btn btn-soft btn-sm cheer-btn" data-target="${id}">
+          <button type="button" class="btn btn-soft btn-sm cheer-btn" data-target="${member.id}">
             👏 ${member.cheersReceived || 0}
           </button>
         </div>
@@ -86,8 +86,8 @@
     container.innerHTML = `
       <div class="summary-grid">
         <div class="summary-tile">
-          <div class="summary-label">⚡ 누적 XP</div>
-          <div class="summary-value" style="color:var(--accent-dark);">${p.totalXp} XP</div>
+          <div class="summary-label">🪙 보유 포인트</div>
+          <div class="summary-value" style="color:#A66A08;">${p.points || 0} P</div>
         </div>
         <div class="summary-tile">
           <div class="summary-label">🔥 연속 학습일</div>
@@ -118,18 +118,17 @@
       </div>
 
       <div class="card">
-        <h3 class="section-title">💛 우리집 함께 응원 보드</h3>
+        <h3 class="section-title">💛 우리 함께 응원 보드</h3>
         <p class="section-sub">경쟁이 아니라 서로 박수 쳐 주는 따뜻한 공간이에요! 버튼을 눌러 응원해 주세요.</p>
         <div class="family-cheer-list">${familyRowsHtml}</div>
       </div>
 
-      <div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
-        <div>
-          <div style="font-size:14px; font-weight:800;">🔐 내 계정 관리 (${esc(p.displayName)})</div>
-          <div style="font-size:12px; color:var(--text-sub);">비밀번호를 바꾸거나 로그아웃할 수 있어요</div>
-        </div>
-        <div style="display:flex; gap:6px;">
-          <button type="button" class="btn btn-outline btn-sm" id="btn-change-pin">비밀번호 변경</button>
+      <div class="card">
+        <div style="font-size:14px; font-weight:800; margin-bottom:4px;">🔐 내 계정 · 학습 설정 (${esc(p.displayName)})</div>
+        <div style="font-size:12px; color:var(--text-sub); margin-bottom:12px;">학년·교과서·하루 목표·비밀번호를 언제든 바꿀 수 있어요.</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" id="btn-board-course">⚙️ 학년·교과서·목표</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-change-pin">🔒 비밀번호 변경</button>
           <button type="button" class="btn btn-soft btn-sm" id="btn-board-logout">로그아웃</button>
         </div>
       </div>
@@ -145,6 +144,11 @@
         global.AppFeedback.showToast(`${target.displayName}에게 따뜻한 응원을 보냈어요! 💛`);
       };
     });
+
+    const courseBtn = container.querySelector('#btn-board-course');
+    if (courseBtn) {
+      courseBtn.onclick = () => global.PathMapView.openCourseSettingsModal(profileId, app);
+    }
 
     const changePinBtn = container.querySelector('#btn-change-pin');
     if (changePinBtn) {
@@ -177,9 +181,7 @@
     }
 
     const logoutBtn = container.querySelector('#btn-board-logout');
-    if (logoutBtn) {
-      logoutBtn.onclick = () => app.logout();
-    }
+    if (logoutBtn) logoutBtn.onclick = () => app.logout();
   }
 
   global.BoardView = { render };

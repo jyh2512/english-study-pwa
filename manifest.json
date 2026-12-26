@@ -1,7 +1,7 @@
 {
-  "name": "우리집 영어놀이터 (초3 · 초5 · 중2)",
+  "name": "우리집 영어놀이터 (초3~중3)",
   "short_name": "영어놀이터",
-  "description": "초등 3학년, 초등 5학년, 중학 2학년 세 남매가 함께 쓰는 따뜻한 영어 공부 PWA",
+  "description": "초등 3학년부터 중학 3학년까지 교과서 맞춤으로 함께 쓰는 따뜻한 영어 공부 PWA",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#FAF8F5",
@@ -9,15 +9,15 @@
   "orientation": "portrait",
   "icons": [
     {
-      "src": "./icons/icon-192.svg",
+      "src": "./icons/icon-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "./icons/icon-512.svg",
+      "src": "./icons/icon-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

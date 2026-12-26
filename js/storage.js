@@ -26,73 +26,109 @@
     return getTodayStr(d);
   }
 
+  function gradeMetaOf(gradeCode) {
+    if (global.AppCurriculum) {
+      return global.AppCurriculum.getGradeMeta(gradeCode);
+    }
+    const fallback = {
+      g3: { code: 'g3', label: '초등 3학년', defaultAvatar: '🌷', focus: '그림·이모지 듣기 · 파닉스 · 생활 표현 · 스티커' },
+      g5: { code: 'g5', label: '초등 5학년', defaultAvatar: '🌿', focus: '교과 영단어 플래시카드 · 문장 배열 · 짧은 리딩' },
+      m2: { code: 'm2', label: '중학 2학년', defaultAvatar: '🚀', focus: '문법·숙어 1분 퀴즈 · 자동 오답노트 · 실전 독해' }
+    };
+    return fallback[gradeCode === 'g8' ? 'm2' : gradeCode] || fallback.g3;
+  }
+
   function createDefaultProfile(id, config) {
+    const gradeCode = config.grade || (id === 'g8' ? 'm2' : id);
+    const gm = gradeMetaOf(gradeCode);
     return {
       id,
-      gradeLabel: config.gradeLabel,
-      displayName: config.displayName,
-      avatar: config.avatar,
-      focusText: config.focusText,
-      dailyGoalXp: 30,
+      grade: gm.code,
+      gradeLabel: config.gradeLabel || gm.label,
+      displayName: config.displayName || gm.label,
+      avatar: config.avatar || gm.defaultAvatar,
+      avatarImage: config.avatarImage || null, // 내 사진 캐릭터화 DataURL
+      focusText: config.focusText || gm.focus,
+      textbook: config.textbook || 'common',   // 학교 교과서 출판사
+      dailyGoalXp: Number(config.dailyGoalXp) || 30,
+      dailyGoalChosen: Boolean(config.dailyGoalChosen),
+      points: Number(config.points) || 0,      // 학습 성과 포인트 (캐릭터 꾸미기 상점용)
       totalXp: 0,
-      dailyXp: {},          // { 'YYYY-MM-DD': number }
+      dailyXp: {},
       streak: 0,
       bestStreak: 0,
       lastStudiedDate: null,
-      studiedDates: [],     // ['YYYY-MM-DD']
-      frozenDates: [],      // ['YYYY-MM-DD']
-      freezes: 2,           // 무료 휴식권 2개 기본 지급
+      studiedDates: [],
+      frozenDates: [],
+      freezes: 2,
       maxFreezes: 2,
       hearts: 5,
       maxHearts: 5,
-      completedStages: [],  // [stageId, ...]
-      stageStars: {},       // { stageId: 1..3 }
-      stickers: [],         // 초3 스티커 ID 목록
-      badges: [],           // 획득 배지 ID 목록
+      completedStages: [],
+      stageStars: {},
+      stickers: [],
+      badges: [],
       bestCombo: 0,
       totalCorrect: 0,
-      masteredWords: [],    // 초5 '알아요' 단어
-      wrongNotes: [],       // 중2 오답노트 [{ id, category, question, choices, answerIndex, explanation, wrongCount, resolved, lastWrongAt }]
+      extraSessions: 0,
+      masteredWords: [],
+      wrongNotes: [],
       cheersReceived: 0,
       lastVisitDate: null,
-      pin: null,             // 개인 4자리 로그인 비밀번호
+      pin: config.pin || null,
       profileStyle: {
         frame: 'frame_basic',
         banner: 'banner_basic',
         title: 'title_sprout',
         charm: 'charm_none'
       },
-      seenCosmetics: []      // 이미 알림 확인한 해금 꾸미기 아이템 ID
+      ownedCosmetics: [
+        'av_tulip', 'av_sprout', 'av_rocket', 'av_cat', 'av_dog',
+        'frame_basic', 'banner_basic', 'title_sprout', 'title_explorer', 'charm_none'
+      ],
+      seenCosmetics: []
     };
   }
 
   function createDefaultState() {
     return {
-      version: 2,
+      version: 3,
       soundEnabled: true,
       activeProfileId: null,
       autoLoginProfileId: null,
+      profileOrder: ['g3', 'g5', 'g8'],
       profiles: {
-        g3: createDefaultProfile('g3', {
-          gradeLabel: '초등 3학년',
-          displayName: '초3',
-          avatar: '🌷',
-          focusText: '그림·음성 단어 · 파닉스 짝맞추기 · 생활 표현 · 스티커'
-        }),
-        g5: createDefaultProfile('g5', {
-          gradeLabel: '초등 5학년',
-          displayName: '초5',
-          avatar: '🌿',
-          focusText: '교과 영단어 플래시카드 · 문장 배열 · 짧은 리딩'
-        }),
-        g8: createDefaultProfile('g8', {
-          gradeLabel: '중학 2학년',
-          displayName: '중2',
-          avatar: '🚀',
-          focusText: '문법·숙어 1분 퀴즈 · 자동 오답노트 · 실전 독해'
-        })
+        g3: createDefaultProfile('g3', { grade: 'g3', displayName: '초3', avatar: '🌷' }),
+        g5: createDefaultProfile('g5', { grade: 'g5', displayName: '초5', avatar: '🌿' }),
+        g8: createDefaultProfile('g8', { grade: 'm2', displayName: '중2', avatar: '🚀' })
       }
     };
+  }
+
+  function normalizeProfile(id, raw) {
+    const gradeCode = (raw && raw.grade) || (id === 'g8' ? 'm2' : (id === 'g3' || id === 'g5' ? id : 'g3'));
+    const base = createDefaultProfile(id, { grade: gradeCode, displayName: (raw && raw.displayName) || id });
+    const merged = {
+      ...base,
+      ...(raw || {}),
+      id,
+      grade: gradeCode,
+      profileStyle: {
+        ...base.profileStyle,
+        ...((raw && raw.profileStyle) || {})
+      },
+      ownedCosmetics: Array.isArray(raw && raw.ownedCosmetics)
+        ? Array.from(new Set([...base.ownedCosmetics, ...raw.ownedCosmetics]))
+        : base.ownedCosmetics
+    };
+    // 기존에 쌓은 XP가 있지만 points가 아직 0인 기존 사용자 보정
+    if (typeof (raw && raw.points) !== 'number' && merged.totalXp > 0) {
+      merged.points = merged.totalXp * 2;
+    }
+    const gm = gradeMetaOf(merged.grade);
+    merged.gradeLabel = gm.label;
+    merged.focusText = gm.focus;
+    return merged;
   }
 
   function loadState() {
@@ -105,37 +141,30 @@
       }
       const parsed = JSON.parse(raw);
       const defaults = createDefaultState();
-      const merged = {
+      const rawProfiles = (parsed && parsed.profiles) || {};
+      const profiles = {};
+
+      Object.keys(rawProfiles).forEach((pid) => {
+        profiles[pid] = normalizeProfile(pid, rawProfiles[pid]);
+      });
+      if (Object.keys(profiles).length === 0) {
+        return defaults;
+      }
+
+      const order = Array.isArray(parsed.profileOrder)
+        ? parsed.profileOrder.filter((id) => Boolean(profiles[id]))
+        : Object.keys(profiles);
+      Object.keys(profiles).forEach((id) => {
+        if (!order.includes(id)) order.push(id);
+      });
+
+      return {
         ...defaults,
         ...parsed,
-        profiles: {
-          g3: {
-            ...defaults.profiles.g3,
-            ...(parsed.profiles && parsed.profiles.g3),
-            profileStyle: {
-              ...defaults.profiles.g3.profileStyle,
-              ...(parsed.profiles && parsed.profiles.g3 && parsed.profiles.g3.profileStyle)
-            }
-          },
-          g5: {
-            ...defaults.profiles.g5,
-            ...(parsed.profiles && parsed.profiles.g5),
-            profileStyle: {
-              ...defaults.profiles.g5.profileStyle,
-              ...(parsed.profiles && parsed.profiles.g5 && parsed.profiles.g5.profileStyle)
-            }
-          },
-          g8: {
-            ...defaults.profiles.g8,
-            ...(parsed.profiles && parsed.profiles.g8),
-            profileStyle: {
-              ...defaults.profiles.g8.profileStyle,
-              ...(parsed.profiles && parsed.profiles.g8 && parsed.profiles.g8.profileStyle)
-            }
-          }
-        }
+        version: 3,
+        profileOrder: order,
+        profiles
       };
-      return merged;
     } catch (err) {
       console.warn('Storage load error, resetting:', err);
       return createDefaultState();
@@ -156,12 +185,74 @@
     return state;
   }
 
+  function getAllProfiles() {
+    return state.profileOrder
+      .map((id) => state.profiles[id])
+      .filter(Boolean);
+  }
+
   function getProfile(profileId) {
     return state.profiles[profileId];
   }
 
+  function createProfile(options) {
+    const id = 'u_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5);
+    const p = createDefaultProfile(id, {
+      grade: options.grade || 'g3',
+      displayName: String(options.displayName || '새 친구').trim().slice(0, 12),
+      avatar: options.avatar,
+      avatarImage: options.avatarImage || null,
+      textbook: options.textbook || 'common',
+      dailyGoalXp: Number(options.dailyGoalXp) || 30,
+      dailyGoalChosen: true,
+      pin: options.pin || null,
+      points: 30 // 첫 가입 환영 보너스 포인트!
+    });
+    state.profiles[id] = p;
+    state.profileOrder.push(id);
+    saveState(state);
+    return p;
+  }
+
+  function deleteProfile(profileId) {
+    if (!state.profiles[profileId] || state.profileOrder.length <= 1) return false;
+    delete state.profiles[profileId];
+    state.profileOrder = state.profileOrder.filter((id) => id !== profileId);
+    if (state.autoLoginProfileId === profileId) state.autoLoginProfileId = null;
+    if (state.activeProfileId === profileId) state.activeProfileId = null;
+    saveState(state);
+    return true;
+  }
+
+  function updateProfileSettings(profileId, patch) {
+    const p = getProfile(profileId);
+    if (!p || !patch) return;
+    if (patch.displayName) {
+      const trimmed = String(patch.displayName).trim().slice(0, 12);
+      if (trimmed) p.displayName = trimmed;
+    }
+    if (patch.grade) {
+      const gm = gradeMetaOf(patch.grade);
+      p.grade = gm.code;
+      p.gradeLabel = gm.label;
+      p.focusText = gm.focus;
+    }
+    if (patch.textbook) {
+      p.textbook = patch.textbook;
+    }
+    if (patch.dailyGoalXp) {
+      p.dailyGoalXp = Number(patch.dailyGoalXp);
+      p.dailyGoalChosen = true;
+    }
+    if (patch.avatarImage !== undefined) {
+      p.avatarImage = patch.avatarImage;
+    }
+    saveState(state);
+  }
+
   function getTodayXp(profileId) {
     const p = getProfile(profileId);
+    if (!p) return 0;
     const today = getTodayStr();
     return (p.dailyXp && p.dailyXp[today]) || 0;
   }
@@ -188,9 +279,7 @@
     const p = getProfile(profileId);
     if (!p) return;
     p.pin = null;
-    if (state.autoLoginProfileId === profileId) {
-      state.autoLoginProfileId = null;
-    }
+    if (state.autoLoginProfileId === profileId) state.autoLoginProfileId = null;
     saveState(state);
   }
 
@@ -210,13 +299,7 @@
   }
 
   function renameProfile(profileId, newName) {
-    const p = getProfile(profileId);
-    if (!p) return;
-    const trimmed = String(newName || '').trim().slice(0, 12);
-    if (trimmed) {
-      p.displayName = trimmed;
-      saveState(state);
-    }
+    updateProfileSettings(profileId, { displayName: newName });
   }
 
   function updateProfileStyle(profileId, patch) {
@@ -224,6 +307,10 @@
     if (!p || !patch) return;
     if (patch.avatar) {
       p.avatar = patch.avatar;
+      if (patch.clearPhoto) p.avatarImage = null;
+    }
+    if (patch.avatarImage !== undefined) {
+      p.avatarImage = patch.avatarImage;
     }
     p.profileStyle = {
       ...(p.profileStyle || {}),
@@ -235,32 +322,26 @@
     saveState(state);
   }
 
-  function collectNewCosmetics(profileId) {
+  function purchaseCosmetic(profileId, itemId, price) {
     const p = getProfile(profileId);
-    if (!p || !global.AppCosmetics) return [];
-    const seen = new Set(p.seenCosmetics || []);
-    const all = global.AppCosmetics.getAllItems();
-    const newlyUnlocked = [];
-    all.forEach((item) => {
-      if (item.unlock && item.unlock.type !== 'free' && global.AppCosmetics.isUnlocked(p, item)) {
-        if (!seen.has(item.id)) {
-          seen.add(item.id);
-          newlyUnlocked.push(item);
-        }
-      }
-    });
-    if (newlyUnlocked.length > 0) {
-      p.seenCosmetics = Array.from(seen);
-      saveState(state);
+    if (!p) return { ok: false, reason: 'no_profile' };
+    if (!Array.isArray(p.ownedCosmetics)) p.ownedCosmetics = [];
+    if (p.ownedCosmetics.includes(itemId)) {
+      return { ok: true, alreadyOwned: true, pointsLeft: p.points };
     }
-    return newlyUnlocked;
+    const cost = Math.max(0, Number(price) || 0);
+    if ((p.points || 0) < cost) {
+      return { ok: false, reason: 'not_enough_points', need: cost - (p.points || 0) };
+    }
+    p.points -= cost;
+    p.ownedCosmetics.push(itemId);
+    saveState(state);
+    return { ok: true, pointsLeft: p.points };
   }
 
-  /**
-   * 프로필 접속 시 연속 학습일(Streak) 및 휴식권(Freeze) 자동 점검
-   */
   function checkStreakOnVisit(profileId) {
     const p = getProfile(profileId);
+    if (!p) return { usedFreezes: 0, streakProtected: false, streakReset: false };
     const today = getTodayStr();
     const result = { usedFreezes: 0, streakProtected: false, streakReset: false };
 
@@ -277,7 +358,6 @@
       return result;
     }
 
-    // 하루 이상 건너뛴 경우 (gap - 1 일이 비어 있음)
     const missedDays = [];
     for (let i = 1; i < gap; i++) {
       const dStr = addDaysStr(p.lastStudiedDate, i);
@@ -293,9 +373,7 @@
     }
 
     if (p.freezes >= missedDays.length) {
-      missedDays.forEach((dStr) => {
-        p.frozenDates.push(dStr);
-      });
+      missedDays.forEach((dStr) => p.frozenDates.push(dStr));
       p.freezes -= missedDays.length;
       p.lastVisitDate = today;
       result.usedFreezes = missedDays.length;
@@ -304,7 +382,6 @@
       return result;
     }
 
-    // 휴식권이 부족한 경우 부드럽게 리셋
     p.streak = 0;
     p.lastVisitDate = today;
     result.streakReset = true;
@@ -312,23 +389,24 @@
     return result;
   }
 
+  /**
+   * XP 적립과 동시에 학습 포인트(🪙 P) 자동 적립! (1 XP = 2 포인트 + 목표 달성 보너스 50P)
+   */
   function addXp(profileId, amount, options = {}) {
     const p = getProfile(profileId);
+    if (!p) return { todayXp: 0, totalXp: 0, pointsGained: 0, streak: 0, goalJustReached: false, newBadges: [] };
     const today = getTodayStr();
-    const prevTodayXp = p.dailyXp[today] || 0;
+    const prevTodayXp = (p.dailyXp && p.dailyXp[today]) || 0;
     const addVal = Math.max(0, Number(amount) || 0);
 
     p.totalXp += addVal;
     p.dailyXp[today] = prevTodayXp + addVal;
 
-    if (options.correctCount) {
-      p.totalCorrect += options.correctCount;
-    }
-    if (options.combo && options.combo > p.bestCombo) {
-      p.bestCombo = options.combo;
-    }
+    let pointsGained = options.points !== undefined ? Number(options.points) : addVal * 2;
+    if (options.correctCount) p.totalCorrect += options.correctCount;
+    if (options.combo && options.combo > p.bestCombo) p.bestCombo = options.combo;
+    if (options.combo && options.combo >= 3) pointsGained += 5;
 
-    // 오늘 첫 학습 기록이면 연속 학습일 갱신
     if (!p.studiedDates.includes(today)) {
       p.studiedDates.push(today);
       if (p.lastStudiedDate) {
@@ -336,7 +414,6 @@
         if (gap === 1) {
           p.streak += 1;
         } else if (gap > 1) {
-          // 사이 날짜가 모두 frozenDates로 보호되었는지 확인
           let allCovered = true;
           for (let i = 1; i < gap; i++) {
             const dStr = addDaysStr(p.lastStudiedDate, i);
@@ -353,18 +430,23 @@
         p.streak = 1;
       }
       p.lastStudiedDate = today;
-      if (p.streak > p.bestStreak) {
-        p.bestStreak = p.streak;
-      }
+      if (p.streak > p.bestStreak) p.bestStreak = p.streak;
     }
 
     const goalJustReached = prevTodayXp < p.dailyGoalXp && p.dailyXp[today] >= p.dailyGoalXp;
+    if (goalJustReached) {
+      pointsGained += 50; // 오늘의 목표 달성 보너스 +50 P!
+    }
+    p.points = (p.points || 0) + pointsGained;
+
     const newBadges = evaluateBadges(p);
     saveState(state);
 
     return {
       todayXp: p.dailyXp[today],
       totalXp: p.totalXp,
+      points: p.points,
+      pointsGained,
       streak: p.streak,
       goalJustReached,
       newBadges
@@ -379,8 +461,13 @@
     const stars = accuracy >= 90 ? 3 : accuracy >= 70 ? 2 : 1;
     p.stageStars[stageId] = Math.max(p.stageStars[stageId] || 0, stars);
 
+    // 단계 클리어 성과 보너스 포인트
+    const stageBonusPoints = stars === 3 ? 30 : 20;
+    p.points = (p.points || 0) + stageBonusPoints;
+
     let earnedSticker = null;
-    if (profileId === 'g3' && global.AppBadges && global.AppBadges.stickers) {
+    const gm = gradeMetaOf(p.grade);
+    if (gm.band === 'junior' && global.AppBadges && global.AppBadges.stickers) {
       const unowned = global.AppBadges.stickers.filter((s) => !p.stickers.includes(s.id));
       if (unowned.length > 0) {
         earnedSticker = unowned[0];
@@ -393,20 +480,31 @@
 
     const newBadges = evaluateBadges(p);
     saveState(state);
-    return { stars, earnedSticker, newBadges };
+    return { stars, earnedSticker, stageBonusPoints, newBadges };
+  }
+
+  function recordExtraSession(profileId) {
+    const p = getProfile(profileId);
+    if (!p) return;
+    p.extraSessions = (p.extraSessions || 0) + 1;
+    p.points = (p.points || 0) + 25;
+    evaluateBadges(p);
+    saveState(state);
+    return 25;
   }
 
   function loseHeart(profileId) {
     const p = getProfile(profileId);
-    if (p.hearts > 0) {
+    if (p && p.hearts > 0) {
       p.hearts -= 1;
       saveState(state);
     }
-    return p.hearts;
+    return p ? p.hearts : 0;
   }
 
   function recoverHeart(profileId, count = 1) {
     const p = getProfile(profileId);
+    if (!p) return { hearts: 5, gained: 0 };
     const before = p.hearts;
     p.hearts = Math.min(p.maxHearts, p.hearts + count);
     saveState(state);
@@ -415,7 +513,7 @@
 
   function markMasteredWord(profileId, word) {
     const p = getProfile(profileId);
-    if (!p.masteredWords.includes(word)) {
+    if (p && !p.masteredWords.includes(word)) {
       p.masteredWords.push(word);
       evaluateBadges(p);
       saveState(state);
@@ -424,21 +522,28 @@
 
   function recordWrongNote(profileId, item) {
     const p = getProfile(profileId);
+    if (!p) return;
     const existing = p.wrongNotes.find((n) => n.id === item.id);
     const now = getTodayStr();
     if (existing) {
       existing.wrongCount += 1;
       existing.resolved = false;
       existing.lastWrongAt = now;
+      if (item.translation) existing.translation = item.translation;
+      if (item.tip) existing.tip = item.tip;
+      if (item.wrongTrap) existing.wrongTrap = item.wrongTrap;
     } else {
       p.wrongNotes.unshift({
         id: item.id,
-        category: item.category || '문법·숙어',
-        question: item.question,
+        category: item.category || '핵심 복습',
+        question: item.question || item.situation || '',
         passage: item.passage || '',
         choices: item.choices,
         answerIndex: item.answerIndex,
+        translation: item.translation || '',
         explanation: item.explanation || '',
+        tip: item.tip || '',
+        wrongTrap: item.wrongTrap || '',
         wrongCount: 1,
         resolved: false,
         lastWrongAt: now
@@ -449,9 +554,11 @@
 
   function resolveWrongNote(profileId, itemId) {
     const p = getProfile(profileId);
+    if (!p) return;
     const note = p.wrongNotes.find((n) => n.id === itemId);
     if (note) {
       note.resolved = true;
+      p.points = (p.points || 0) + 15;
       evaluateBadges(p);
       saveState(state);
     }
@@ -501,7 +608,7 @@
       xp_100: p.totalXp >= 100,
       stage_3: p.completedStages.length >= 3,
       all_clear: p.completedStages.length >= 6,
-      reviewer: resolvedNotes >= 1 || p.masteredWords.length >= 5 || p.stickers.length >= 3
+      reviewer: resolvedNotes >= 1 || p.masteredWords.length >= 5 || p.stickers.length >= 3 || (p.extraSessions || 0) >= 1
     };
 
     global.AppBadges.badges.forEach((b) => {
@@ -520,18 +627,22 @@
 
   function importJson(jsonStr) {
     const parsed = JSON.parse(jsonStr);
-    if (!parsed || !parsed.profiles || !parsed.profiles.g3) {
+    if (!parsed || !parsed.profiles) {
       throw new Error('올바른 백업 파일이 아닙니다.');
     }
-    state = parsed;
-    saveState(state);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+    state = loadState();
     return state;
   }
 
   global.AppStorage = {
     getTodayStr,
     getState,
+    getAllProfiles,
     getProfile,
+    createProfile,
+    deleteProfile,
+    updateProfileSettings,
     getTodayXp,
     setSoundEnabled,
     setProfilePin,
@@ -542,10 +653,11 @@
     getAutoLoginProfileId,
     renameProfile,
     updateProfileStyle,
-    collectNewCosmetics,
+    purchaseCosmetic,
     checkStreakOnVisit,
     addXp,
     completeStage,
+    recordExtraSession,
     loseHeart,
     recoverHeart,
     markMasteredWord,

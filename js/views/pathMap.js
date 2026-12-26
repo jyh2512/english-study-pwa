@@ -1,22 +1,16 @@
 (function (global) {
-  function getCourseData(profileId) {
-    if (profileId === 'g3') return global.Grade3Data;
-    if (profileId === 'g5') return global.Grade5Data;
-    return global.Grade8Data;
-  }
-
   function render(container, app, profileId) {
     const p = global.AppStorage.getProfile(profileId);
-    const course = getCourseData(profileId);
+    const course = global.AppCurriculum.getCourseForProfile(p);
     const esc = global.AppFeedback.escapeHtml;
     const todayXp = global.AppStorage.getTodayXp(profileId);
     const goalPct = Math.min(100, Math.round((todayXp / p.dailyGoalXp) * 100));
     const goalDone = todayXp >= p.dailyGoalXp;
 
-    // 다음으로 열려 있는 단계 인덱스 계산
     const completedSet = new Set(p.completedStages);
     let nextOpenIndex = course.stages.findIndex((s) => !completedSet.has(s.id));
     if (nextOpenIndex === -1) nextOpenIndex = course.stages.length - 1;
+    const allStagesDone = course.stages.every((s) => completedSet.has(s.id));
 
     const offsets = ['offset-center', 'offset-left', 'offset-right', 'offset-center', 'offset-right', 'offset-left'];
 
@@ -24,7 +18,7 @@
       ? `
         <div class="heart-recover-banner">
           <span>❤️ 하트가 ${p.hearts}/${p.maxHearts}개예요. 가벼운 복습으로 채울까요?</span>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-recover-hearts" style="background:#fff; flex-shrink:0;">복습 회복</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-recover-hearts" style="background:#fff;">복습 회복</button>
         </div>
       `
       : '';
@@ -80,33 +74,17 @@
       `;
     }).join('');
 
-    const extraQuickBtn = profileId === 'g8'
-      ? (() => {
-          const pendingWrong = p.wrongNotes.filter((n) => !n.resolved).length;
-          return `
-            <div class="card" style="margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:10px;">
-              <div>
-                <div style="font-size:14px; font-weight:800;">📝 내 오답노트 (${pendingWrong}문제 대기중)</div>
-                <div style="font-size:12px; color:var(--text-sub);">틀린 문법·독해 문제를 다시 풀고 해결해요</div>
-              </div>
-              <button type="button" class="btn btn-soft btn-sm" id="btn-open-wrongnotes">복습하기</button>
-            </div>
-          `;
-        })()
-      : profileId === 'g3'
-        ? `
-          <div class="card" style="margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:10px;">
-            <div>
-              <div style="font-size:14px; font-weight:800;">🌟 내 스티커북 (${p.stickers.length}개 모았어요!)</div>
-              <div style="font-size:12px; color:var(--text-sub);">단계를 깰 때마다 예쁜 스티커를 선물로 받아요</div>
-            </div>
-            <button type="button" class="btn btn-soft btn-sm" id="btn-open-stickers">스티커 보기</button>
-          </div>
-        `
-        : '';
+    const pendingWrong = (p.wrongNotes || []).filter((n) => !n.resolved).length;
 
     container.innerHTML = `
       <section class="daily-goal-card">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid var(--border-soft);">
+          <div style="font-size:12.5px; font-weight:800; color:var(--accent-dark);">
+            📚 ${esc(course.gradeMeta.label)} · ${esc(course.textbookMeta.name)}
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-course-settings" style="padding:5px 10px; font-size:11.5px;">⚙️ 변경</button>
+        </div>
+
         <div class="daily-goal-top">
           <h2 class="goal-title">${goalDone ? '🔥 오늘 목표 달성 완료!' : '✨ 오늘의 학습 목표'}</h2>
           <span class="goal-xp-badge ${goalDone ? 'done' : ''}">${todayXp} / ${p.dailyGoalXp} XP</span>
@@ -115,7 +93,7 @@
           <div class="progress-fill" style="width:${goalPct}%"></div>
         </div>
         <div class="goal-meta-row">
-          <span>🔥 ${p.streak}일 연속 학습 중</span>
+          <span>🔥 ${p.streak}일 연속 · 🪙 ${p.points || 0} P</span>
           <button type="button" id="btn-freeze-info" style="color:var(--freeze); font-weight:800; font-size:12.5px;">
             ❄️ 휴식권 ${p.freezes}/${p.maxFreezes}개
           </button>
@@ -123,14 +101,35 @@
         ${heartBanner}
       </section>
 
-      ${extraQuickBtn}
+      <section class="extra-study-card">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+          <div>
+            <div style="font-size:14.5px; font-weight:900; color:var(--accent-dark);">
+              ${goalDone || allStagesDone ? '🌟 오늘 목표 완료! 보너스 추가 학습' : '🚀 무제한 추가 학습 (보너스 퀴즈)'}
+            </div>
+            <div style="font-size:12px; color:var(--text-sub); margin-top:2px;">
+              오늘의 학습을 끝내도 언제든 랜덤 5문제로 추가 연습 & 🪙 포인트 적립!
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-start-extra">추가 학습</button>
+        </div>
+      </section>
+
+      ${pendingWrong > 0 ? `
+        <div class="card" style="margin-bottom:14px; display:flex; align-items:center; justify-content:space-between; gap:10px;">
+          <div>
+            <div style="font-size:14px; font-weight:800;">📝 내 오답노트 (${pendingWrong}문제 대기중)</div>
+            <div style="font-size:12px; color:var(--text-sub);">쉬운 해설을 보고 다시 풀면 🪙 +15 P & 하트 회복!</div>
+          </div>
+          <button type="button" class="btn btn-soft btn-sm" id="btn-open-wrongnotes">복습하기</button>
+        </div>
+      ` : ''}
 
       <section aria-label="단계별 학습 길">
         ${unitsHtml}
       </section>
     `;
 
-    // Bind stage node clicks
     container.querySelectorAll('.node-circle').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (btn.dataset.unlocked !== '1') {
@@ -143,11 +142,15 @@
       });
     });
 
+    const extraBtn = container.querySelector('#btn-start-extra');
+    if (extraBtn) extraBtn.onclick = () => app.startExtraStudy();
+
+    const settingsBtn = container.querySelector('#btn-course-settings');
+    if (settingsBtn) settingsBtn.onclick = () => openCourseSettingsModal(profileId, app);
+
     const recoverBtn = container.querySelector('#btn-recover-hearts');
     if (recoverBtn) {
-      recoverBtn.onclick = () => {
-        global.AppFeedback.showHeartRecoveryModal(profileId, () => app.render());
-      };
+      recoverBtn.onclick = () => global.AppFeedback.showHeartRecoveryModal(profileId, () => app.render());
     }
 
     const freezeInfoBtn = container.querySelector('#btn-freeze-info');
@@ -169,15 +172,73 @@
     }
 
     const openWrongBtn = container.querySelector('#btn-open-wrongnotes');
-    if (openWrongBtn) {
-      openWrongBtn.onclick = () => app.setTab('wrongnotes');
-    }
-
-    const openStickerBtn = container.querySelector('#btn-open-stickers');
-    if (openStickerBtn) {
-      openStickerBtn.onclick = () => app.setTab('board');
-    }
+    if (openWrongBtn) openWrongBtn.onclick = () => app.setTab('wrongnotes');
   }
 
-  global.PathMapView = { render };
+  function openCourseSettingsModal(profileId, app) {
+    const p = global.AppStorage.getProfile(profileId);
+    const cur = global.AppCurriculum;
+    const esc = global.AppFeedback.escapeHtml;
+    let draftGrade = p.grade;
+    let draftTb = p.textbook || 'common';
+    let draftGoal = p.dailyGoalXp || 30;
+
+    function renderModal() {
+      global.AppFeedback.showModal(`
+        <h2 class="modal-title" style="font-size:18px;">⚙️ 학년 · 학교 교과서 · 하루 목표</h2>
+        <p class="modal-desc" style="margin-bottom:8px;">선택한 교과서의 단어·지문·문법이 학습 길에 바로 반영돼요!</p>
+
+        <span class="field-label">1. 영어 단계 (초3 ~ 중3)</span>
+        <div class="chip-grid">
+          ${cur.GRADES.map((g) => `
+            <button type="button" class="select-chip cfg-grade ${draftGrade === g.code ? 'active' : ''}" data-val="${g.code}">${g.short}</button>
+          `).join('')}
+        </div>
+
+        <span class="field-label">2. 학교 교과서 출판사</span>
+        <div class="chip-grid cols-2">
+          ${cur.TEXTBOOKS.map((t) => `
+            <button type="button" class="select-chip cfg-tb ${draftTb === t.id ? 'active' : ''}" data-val="${t.id}">📚 ${esc(t.short)}</button>
+          `).join('')}
+        </div>
+
+        <span class="field-label">3. 하루 목표 학습량</span>
+        <div class="chip-grid cols-2" style="margin-bottom:16px;">
+          ${cur.DAILY_GOALS.map((g) => `
+            <button type="button" class="select-chip cfg-goal ${draftGoal === g.xp ? 'active' : ''}" data-val="${g.xp}">${g.emoji} ${g.label} (${g.xp} XP)</button>
+          `).join('')}
+        </div>
+
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-outline" style="flex:1;" id="cfg-cancel">취소</button>
+          <button type="button" class="btn btn-primary" style="flex:1;" id="cfg-save">적용하기</button>
+        </div>
+      `, (root, close) => {
+        root.querySelectorAll('.cfg-grade').forEach((b) => {
+          b.onclick = () => { draftGrade = b.dataset.val; renderModal(); };
+        });
+        root.querySelectorAll('.cfg-tb').forEach((b) => {
+          b.onclick = () => { draftTb = b.dataset.val; renderModal(); };
+        });
+        root.querySelectorAll('.cfg-goal').forEach((b) => {
+          b.onclick = () => { draftGoal = Number(b.dataset.val); renderModal(); };
+        });
+        root.querySelector('#cfg-cancel').onclick = () => close();
+        root.querySelector('#cfg-save').onclick = () => {
+          global.AppStorage.updateProfileSettings(profileId, {
+            grade: draftGrade,
+            textbook: draftTb,
+            dailyGoalXp: draftGoal
+          });
+          close();
+          global.AppFeedback.showToast('📚 학년·교과서·목표 설정을 바로 반영했어요!');
+          app.render();
+        };
+      });
+    }
+
+    renderModal();
+  }
+
+  global.PathMapView = { render, openCourseSettingsModal };
 })(window);

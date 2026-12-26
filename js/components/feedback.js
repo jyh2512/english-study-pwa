@@ -44,13 +44,11 @@
     const label = comboCount >= 5
       ? `🌟 ${comboCount}연속 정답! 대단해요!`
       : comboCount >= 3
-        ? `🔥 ${comboCount}연속 콤보! 멋져요!`
+        ? `🔥 ${comboCount}연속 콤보! 보너스 +5P!`
         : `✨ ${comboCount}연속 정답!`;
     el.textContent = label;
     el.classList.remove('hidden');
-    if (comboCount >= 3) {
-      burstConfetti(16);
-    }
+    if (comboCount >= 3) burstConfetti(16);
     clearTimeout(comboTimer);
     comboTimer = setTimeout(() => {
       el.classList.add('hidden');
@@ -65,19 +63,23 @@
     }
   }
 
-  function showBanner({ type = 'success', title, message, xpText, buttonText = '계속하기', onContinue }) {
+  function showBanner({ type = 'success', title, message, htmlMessage, xpText, buttonText = '계속하기', onContinue }) {
     const el = document.getElementById('feedback-overlay');
     if (!el) return;
     el.className = `feedback-banner ${type}`;
     const icon = type === 'success' ? '🎉' : '💛';
     const btnClass = type === 'success' ? 'btn-success' : 'btn-danger';
 
+    const bodyHtml = htmlMessage
+      ? `<div class="feedback-body" style="margin-bottom:12px;">${htmlMessage}</div>`
+      : `<p class="feedback-body">${escapeHtml(message)}</p>`;
+
     el.innerHTML = `
       <div class="feedback-header">
         <div class="feedback-title">${icon} ${escapeHtml(title)}</div>
         ${xpText ? `<span class="feedback-xp">${escapeHtml(xpText)}</span>` : ''}
       </div>
-      <p class="feedback-body">${escapeHtml(message)}</p>
+      ${bodyHtml}
       <button type="button" class="btn ${btnClass} btn-full" id="feedback-continue-btn">
         ${escapeHtml(buttonText)}
       </button>
@@ -105,19 +107,14 @@
   function showModal(html, onBind) {
     const root = document.getElementById('modal-root');
     if (!root) return;
-    root.innerHTML = `<div class="modal-card">${html}</div>`;
+    root.innerHTML = `<div class="modal-card" style="max-height:88vh; overflow-y:auto;">${html}</div>`;
     root.classList.remove('hidden');
     if (typeof onBind === 'function') onBind(root, closeModal);
   }
 
-  function showStageCompleteModal({ stageTitle, xpEarned, accuracy, sticker, newBadges = [], goalJustReached, onClose }) {
+  function showStageCompleteModal({ stageTitle, xpEarned, pointsEarned = 0, accuracy, sticker, newBadges = [], goalJustReached, isExtra = false, onClose }) {
     if (global.AppSound) global.AppSound.complete();
     burstConfetti(34);
-
-    const activeId = global.FamilyEnglishApp && global.FamilyEnglishApp.activeProfileId;
-    const newCosmetics = activeId && global.AppStorage.collectNewCosmetics
-      ? global.AppStorage.collectNewCosmetics(activeId)
-      : [];
 
     const stickerHtml = sticker
       ? `
@@ -140,46 +137,32 @@
       `
       : '';
 
-    const cosmeticHtml = newCosmetics.length
-      ? `
-        <div class="sticker-reward-box" style="background:#F7F1FF; border-color:#D7C4F4;">
-          <div style="font-size:13px; font-weight:900; color:#6A46A8;">🎨 새 프로필 꾸미기 아이템 ${newCosmetics.length}개가 열렸어요!</div>
-          <div style="font-size:12.5px; font-weight:700; color:#4F4463; margin-top:4px;">
-            ${newCosmetics.slice(0, 4).map((c) => `${c.emoji || c.preview || '✨'} ${escapeHtml(c.label)}`).join(' · ')}${newCosmetics.length > 4 ? ` 외 ${newCosmetics.length - 4}개` : ''}
-          </div>
-        </div>
-      `
-      : '';
-
     const goalHtml = goalJustReached
-      ? `<div style="margin-bottom:12px; padding:8px 12px; border-radius:12px; background:#FFF7E4; color:#B36B0E; font-size:13px; font-weight:800;">🔥 오늘의 목표 30XP를 모두 채웠어요!</div>`
+      ? `<div style="margin-bottom:12px; padding:8px 12px; border-radius:12px; background:#FFF7E4; color:#B36B0E; font-size:13px; font-weight:800;">🔥 오늘의 학습 목표 달성! 보너스 🪙 +50 P 획득!</div>`
       : '';
 
     showModal(`
       <div class="modal-emoji">🎉</div>
       <h2 class="modal-title">${escapeHtml(stageTitle)} 완료!</h2>
-      <p class="modal-desc">끝까지 차근차근 잘 해냈어요. 다음 길도 열렸답니다!</p>
+      <p class="modal-desc">${isExtra ? '추가 학습까지 해내다니 정말 대단해요! 포인트가 쑥쑥 쌓였어요!' : '끝까지 차근차근 잘 해냈어요! 모은 포인트로 캐릭터를 꾸며 보세요!'}</p>
       ${goalHtml}
       <div class="modal-stats">
         <span class="modal-stat-chip">⚡ +${xpEarned} XP</span>
+        <span class="modal-stat-chip" style="background:#FFF6DC; color:#A66A08;">🪙 +${pointsEarned} P</span>
         <span class="modal-stat-chip">🎯 정확도 ${accuracy}%</span>
       </div>
       ${stickerHtml}
       ${badgesHtml}
-      ${cosmeticHtml}
       <div style="display:flex; flex-direction:column; gap:8px;">
-        ${newCosmetics.length ? `<button type="button" class="btn btn-soft btn-full" id="stage-go-customize">🎨 내 프로필 바로 꾸미기</button>` : ''}
+        <button type="button" class="btn btn-soft btn-full" id="stage-go-customize">🎨 포인트로 내 캐릭터 꾸미기</button>
         <button type="button" class="btn btn-primary btn-full" id="stage-done-btn">학습 길로 돌아가기</button>
       </div>
     `, (root, close) => {
-      const custBtn = root.querySelector('#stage-go-customize');
-      if (custBtn) {
-        custBtn.onclick = () => {
-          if (global.AppSound) global.AppSound.tap();
-          close();
-          if (global.FamilyEnglishApp) global.FamilyEnglishApp.setTab('customize');
-        };
-      }
+      root.querySelector('#stage-go-customize').onclick = () => {
+        if (global.AppSound) global.AppSound.tap();
+        close();
+        if (global.FamilyEnglishApp) global.FamilyEnglishApp.setTab('customize');
+      };
       root.querySelector('#stage-done-btn').onclick = () => {
         if (global.AppSound) global.AppSound.tap();
         close();
@@ -188,11 +171,10 @@
     });
   }
 
-  /**
-   * 하트 회복용 따뜻한 1~2문항 미니 복습 모달
-   */
   function showHeartRecoveryModal(profileId, onDone) {
-    const pool = getRecoveryItems(profileId);
+    const p = global.AppStorage.getProfile(profileId);
+    const gm = global.AppCurriculum ? global.AppCurriculum.getGradeMeta(p ? p.grade : 'g3') : { band: 'junior' };
+    const pool = getRecoveryItems(gm.band);
     let idx = 0;
 
     function renderItem() {
@@ -227,7 +209,7 @@
                 renderItem();
               } else {
                 close();
-                showToast('❤️ 복습 완료! 하트가 따뜻하게 채워졌어요 (+5 XP)');
+                showToast('❤️ 복습 완료! 하트가 채워졌어요 (+5 XP, +10 P)');
                 if (typeof onDone === 'function') onDone();
               }
             } else {
@@ -243,14 +225,14 @@
     renderItem();
   }
 
-  function getRecoveryItems(profileId) {
-    if (profileId === 'g3') {
+  function getRecoveryItems(band) {
+    if (band === 'junior') {
       return [
         { prompt: '🍎 apple 의 뜻은 무엇일까요?', choices: ['사과', '바나나', '강아지'], answerIndex: 0 },
         { prompt: '고마울 때 하는 영어 인사는?', choices: ['Good night.', 'Thank you!', 'I am sleepy.'], answerIndex: 1 }
       ];
     }
-    if (profileId === 'g5') {
+    if (band === 'upper') {
       return [
         { prompt: '"favorite"의 뜻으로 알맞은 것은?', choices: ['가장 좋아하는', '어려운', '조용한'], answerIndex: 0 },
         { prompt: '"주말"을 뜻하는 영어 단어는?', choices: ['morning', 'weekend', 'library'], answerIndex: 1 }

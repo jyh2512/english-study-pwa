@@ -1882,4 +1882,129 @@ button {
   line-height: 1.3;
 }
 
+.styled-avatar-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+
+.stat-pill.points {
+  color: #A66A08;
+  background: #FFF6DC;
+  border-color: #F3D98B;
+}
+
+/* Beginner-Friendly Structured Explanation */
+.beginner-exp {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  text-align: left;
+  max-height: 36vh;
+  overflow-y: auto;
+}
+
+.exp-row {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-main);
+}
+
+.exp-tip {
+  background: rgba(255, 255, 255, 0.72);
+  border-left: 3px solid var(--gold);
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+
+.exp-trap {
+  background: rgba(255, 255, 255, 0.58);
+  border-left: 3px solid var(--danger);
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+/* Sign-up & Settings Selectors */
+.chip-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+  margin-top: 6px;
+}
+
+.chip-grid.cols-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.select-chip {
+  padding: 9px 6px;
+  border-radius: 13px;
+  background: var(--bg-soft);
+  border: 1.5px solid var(--border-soft);
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text-main);
+  text-align: center;
+}
+
+.select-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-dark);
+}
+
+.field-label {
+  display: block;
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text-sub);
+  margin: 12px 0 6px;
+}
+
+/* Extra Study Banner */
+.extra-study-card {
+  background: linear-gradient(135deg, #FFFFFF 0%, var(--accent-soft) 100%);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  margin: 14px 0 18px;
+  box-shadow: var(--shadow-card);
+}
+
+/* Photo Cartoon Studio */
+.photo-studio-box {
+  background: var(--bg-soft);
+  border: 1.5px dashed var(--border-soft);
+  border-radius: 18px;
+  padding: 14px;
+  margin-top: 12px;
+  text-align: center;
+}
+
+.photo-preview-circle {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  margin: 0 auto 10px;
+  overflow: hidden;
+  border: 3px solid var(--accent);
+  background: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 42px;
+}
+
+.photo-preview-circle img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+
 

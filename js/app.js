@@ -2,14 +2,19 @@
   const THEME_COLORS = {
     home: '#FAF8F5',
     g3: '#FFF9F5',
+    g4: '#FFFBF3',
     g5: '#F4F9F7',
-    g8: '#F3F6FA'
+    g6: '#F2F9FA',
+    m1: '#F4F8FC',
+    m2: '#F3F6FA',
+    g8: '#F3F6FA',
+    m3: '#F5F5FA'
   };
 
   const app = {
     activeProfileId: null,
-    activeTab: 'map',     // 'map' | 'board' | 'wrongnotes'
-    activeStageId: null,
+    activeTab: 'map',     // 'map' | 'wrongnotes' | 'customize' | 'board'
+    activeStageId: null,  // stageId | '__extra__' | null
 
     init() {
       this.registerServiceWorker();
@@ -80,21 +85,17 @@
       this.render();
     },
 
+    startExtraStudy() {
+      this.activeStageId = '__extra__';
+      this.render();
+    },
+
     exitStage() {
       if (global.Grade8View) global.Grade8View.clearQuizTimer();
       global.AppSpeech.stop();
       global.AppFeedback.hideBanner();
       this.activeStageId = null;
       this.render();
-    },
-
-    findStage(profileId, stageId) {
-      const data = profileId === 'g3'
-        ? global.Grade3Data
-        : profileId === 'g5'
-          ? global.Grade5Data
-          : global.Grade8Data;
-      return data.stages.find((s) => s.id === stageId);
     },
 
     refreshHeader() {
@@ -109,12 +110,11 @@
           <button type="button" class="header-profile-btn" id="hdr-home-btn" title="로그아웃 / 다른 프로필">
             ${global.AppCosmetics ? global.AppCosmetics.renderAvatarBadge(p, 'sm') : `<span class="header-avatar">${p.avatar}</span>`}
             <span>${esc(p.displayName)}</span>
-            <span style="font-size:11px; color:var(--text-muted);">로그아웃</span>
           </button>
 
           <div class="header-stats">
             <span class="stat-pill streak" title="연속 학습일">🔥 ${p.streak}</span>
-            <span class="stat-pill freeze" title="무료 휴식권">❄️ ${p.freezes}</span>
+            <button type="button" class="stat-pill points" id="hdr-points-btn" title="학습 포인트 (꾸미기 상점)">🪙 ${p.points || 0}</button>
             <button type="button" class="stat-pill heart" id="hdr-heart-btn" title="하트 회복 복습">❤️ ${p.hearts}</button>
             <button type="button" class="icon-btn" id="hdr-sound-btn" aria-label="효과음 켜기/끄기">${soundOn ? '🔊' : '🔇'}</button>
           </div>
@@ -123,7 +123,12 @@
 
       header.querySelector('#hdr-home-btn').onclick = () => {
         if (global.AppSound) global.AppSound.tap();
-        this.goHome();
+        this.logout();
+      };
+
+      header.querySelector('#hdr-points-btn').onclick = () => {
+        if (global.AppSound) global.AppSound.tap();
+        this.setTab('customize');
       };
 
       header.querySelector('#hdr-heart-btn').onclick = () => {
@@ -155,25 +160,16 @@
       }
 
       const p = global.AppStorage.getProfile(this.activeProfileId);
-      const pendingWrong = p.wrongNotes ? p.wrongNotes.filter((n) => !n.resolved).length : 0;
+      const gm = global.AppCurriculum.getGradeMeta(p.grade);
+      const pendingWrong = (p.wrongNotes || []).filter((n) => !n.resolved).length;
 
       const items = [
-        { id: 'map', icon: '🗺️', label: '학습 길' }
+        { id: 'map', icon: '🗺️', label: '학습 길' },
+        { id: 'wrongnotes', icon: '📝', label: '오답노트', badge: pendingWrong },
+        { id: 'customize', icon: '🎨', label: '꾸미기' },
+        { id: 'board', icon: gm.band === 'junior' ? '🌟' : '🏅', label: gm.band === 'junior' ? '스티커·배지' : '배지·응원' },
+        { id: 'home', icon: '🔐', label: '로그아웃' }
       ];
-
-      if (this.activeProfileId === 'g8') {
-        items.push({ id: 'wrongnotes', icon: '📝', label: '오답노트', badge: pendingWrong });
-      }
-
-      items.push({ id: 'customize', icon: '🎨', label: '꾸미기' });
-
-      items.push({
-        id: 'board',
-        icon: this.activeProfileId === 'g3' ? '🌟' : '🏅',
-        label: this.activeProfileId === 'g3' ? '스티커·배지' : '배지·응원'
-      });
-
-      items.push({ id: 'home', icon: '🔐', label: '로그아웃' });
 
       nav.innerHTML = items.map((it) => `
         <button type="button" class="nav-item ${this.activeTab === it.id ? 'active' : ''}" data-tab="${it.id}">
@@ -189,7 +185,7 @@
         btn.onclick = () => {
           if (global.AppSound) global.AppSound.tap();
           const tab = btn.dataset.tab;
-          if (tab === 'home') this.goHome();
+          if (tab === 'home') this.logout();
           else this.setTab(tab);
         };
       });
@@ -209,24 +205,30 @@
         return;
       }
 
-      this.applyTheme(this.activeProfileId);
+      const p = global.AppStorage.getProfile(this.activeProfileId);
+      const course = global.AppCurriculum.getCourseForProfile(p);
+      this.applyTheme(course.gradeMeta.code);
       header.classList.remove('hidden');
       this.refreshHeader();
 
       if (this.activeStageId) {
         main.classList.add('no-nav');
         this.renderNav();
-        const stage = this.findStage(this.activeProfileId, this.activeStageId);
+        if (this.activeStageId === '__extra__') {
+          global.Grade8View.renderExtraPractice(main, this, this.activeProfileId);
+          return;
+        }
+        const stage = course.stages.find((s) => s.id === this.activeStageId);
         if (!stage) {
           this.exitStage();
           return;
         }
-        if (this.activeProfileId === 'g3') {
-          global.Grade3View.renderStage(main, this, stage);
-        } else if (this.activeProfileId === 'g5') {
-          global.Grade5View.renderStage(main, this, stage);
+        if (course.gradeMeta.band === 'junior') {
+          global.Grade3View.renderStage(main, this, stage, this.activeProfileId);
+        } else if (course.gradeMeta.band === 'upper') {
+          global.Grade5View.renderStage(main, this, stage, this.activeProfileId);
         } else {
-          global.Grade8View.renderStage(main, this, stage);
+          global.Grade8View.renderStage(main, this, stage, this.activeProfileId);
         }
         return;
       }
@@ -238,8 +240,8 @@
         global.CustomizeView.render(main, this, this.activeProfileId);
       } else if (this.activeTab === 'board') {
         global.BoardView.render(main, this, this.activeProfileId);
-      } else if (this.activeTab === 'wrongnotes' && this.activeProfileId === 'g8') {
-        global.Grade8View.renderWrongNotes(main, this);
+      } else if (this.activeTab === 'wrongnotes') {
+        global.Grade8View.renderWrongNotes(main, this, this.activeProfileId);
       } else {
         global.PathMapView.render(main, this, this.activeProfileId);
       }
