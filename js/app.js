@@ -19,6 +19,15 @@
     init() {
       this.registerServiceWorker();
       this.checkIncomingPeerShare();
+      if (global.AppCloudSync) {
+        global.AppCloudSync.onUpdate(() => {
+          // 퀴즈/학습 진행 중에는 방해하지 않고, 학습 길이나 응원 보드를 보고 있을 때만 즉시 실시간 갱신!
+          if (this.activeProfileId && !this.activeStageId && (this.activeTab === 'map' || this.activeTab === 'board')) {
+            this.render(true);
+          }
+        });
+        global.AppCloudSync.init();
+      }
       const savedProfileId = global.AppStorage.getAutoLoginProfileId();
       if (savedProfileId) {
         this.selectProfile(savedProfileId, { isAuto: true });
@@ -253,10 +262,10 @@
       });
     },
 
-    render() {
+    render(keepScroll = false) {
       const header = document.getElementById('app-header');
       const main = document.getElementById('app-main');
-      window.scrollTo(0, 0);
+      if (!keepScroll) window.scrollTo(0, 0);
 
       if (!this.activeProfileId) {
         this.applyTheme('home');

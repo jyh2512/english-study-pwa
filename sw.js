@@ -1,4 +1,4 @@
-const CACHE_NAME = 'family-english-pwa-v8';
+const CACHE_NAME = 'family-english-pwa-v9';
 const ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const ASSETS = [
   './css/theme.css',
   './css/app.css',
   './js/storage.js',
+  './js/cloudSync.js',
   './js/speech.js',
   './js/sound.js',
   './js/photoCartoon.js',

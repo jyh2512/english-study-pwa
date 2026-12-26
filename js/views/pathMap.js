@@ -77,11 +77,18 @@
     const pendingWrong = (p.wrongNotes || []).filter((n) => !n.resolved).length;
     const participants = global.AppStorage.getTodayParticipants();
 
+    const liveBadge = global.AppCloudSync && global.AppCloudSync.isConnected()
+      ? `<span style="font-size:10.5px; font-weight:800; color:var(--success-dark); background:var(--success-bg); padding:2px 7px; border-radius:999px;">🟢 실시간</span>`
+      : '';
+
     const peerStripHtml = `
       <section class="card" style="margin-bottom:14px; padding:14px 16px;">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
-          <div style="font-size:14px; font-weight:900;">🔥 오늘 함께 공부 중 (당일 포인트)</div>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-share-today" style="padding:4px 9px; font-size:11px;">📤 진도 공유</button>
+          <div style="font-size:14px; font-weight:900; display:flex; align-items:center; gap:6px;">
+            <span>🔥 오늘 함께 공부 중</span>
+            ${liveBadge}
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-share-today" style="padding:4px 9px; font-size:11px;">🔄 새로고침</button>
         </div>
         <div style="display:flex; flex-direction:column; gap:8px;">
           ${participants.map((m) => {
@@ -92,10 +99,10 @@
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:5px;">
                   <div style="display:flex; align-items:center; gap:8px;">
                     ${global.AppCosmetics.renderAvatarBadge(m, 'sm')}
-                    <span style="font-size:13px; font-weight:900;">${esc(m.displayName)}${isMe ? ' (나)' : (m.isLocal ? '' : ' · 친구')}</span>
+                    <span style="font-size:13px; font-weight:900;">${esc(m.displayName)}${isMe ? ' (나)' : ''}</span>
                   </div>
                   <div style="display:flex; align-items:center; gap:6px;">
-                    <span style="font-size:12px; font-weight:900; color:#A66A08;">🪙 오늘 +${m.todayPoints} P</span>
+                    <span style="font-size:12px; font-weight:900; color:#A66A08;">🪙 오늘 +${m.todayPoints.toLocaleString()} P</span>
                     <button type="button" class="btn btn-soft btn-sm peer-cheer-btn" data-target="${m.id}" style="padding:3px 8px; font-size:11px;">👏 ${m.cheersReceived || 0}</button>
                   </div>
                 </div>
@@ -111,7 +118,7 @@
         </div>
         ${participants.length <= 1 ? `
           <div style="font-size:11.5px; color:var(--text-muted); margin-top:8px;">
-            💡 다른 폰 친구·형제와 함께 보려면 <strong>📤 진도 공유</strong> 링크를 카톡으로 보내 보세요!
+            🟢 다른 가족 폰에서 앱을 한 번 새로고침하거나 공부하면 여기에 실시간으로 자동 표시돼요!
           </div>
         ` : ''}
       </section>
@@ -195,7 +202,15 @@
     if (trainBtn) trainBtn.onclick = () => app.setTab('training');
 
     const shareBtn = container.querySelector('#btn-share-today');
-    if (shareBtn) shareBtn.onclick = () => app.shareTodayProgress(profileId);
+    if (shareBtn) {
+      shareBtn.onclick = async () => {
+        if (global.AppSound) global.AppSound.tap();
+        if (global.AppCloudSync) {
+          await global.AppCloudSync.syncAllLocalProfiles();
+          global.AppFeedback.showToast('🟢 모든 가족의 최신 학습 진도를 불러왔어요!', 1800);
+        }
+      };
+    }
 
     container.querySelectorAll('.peer-cheer-btn').forEach((btn) => {
       btn.onclick = () => {

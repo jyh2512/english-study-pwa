@@ -129,10 +129,13 @@
 
       <div class="card">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px;">
-          <h3 class="section-title" style="margin:0;">💛 우리 함께 응원 보드</h3>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-board-share">📤 오늘 진도 공유</button>
+          <h3 class="section-title" style="margin:0; display:flex; align-items:center; gap:6px;">
+            <span>💛 우리 함께 응원 보드</span>
+            ${global.AppCloudSync && global.AppCloudSync.isConnected() ? `<span style="font-size:10.5px; font-weight:800; color:var(--success-dark); background:var(--success-bg); padding:2px 7px; border-radius:999px;">🟢 실시간</span>` : ''}
+          </h3>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-board-share">🔄 새로고침</button>
         </div>
-        <p class="section-sub">실제 등록된 친구·가족들의 당일 진도와 포인트를 보며 응원해요!</p>
+        <p class="section-sub">서로 다른 휴대폰에서 공부하는 가족·친구들의 오늘 포인트가 실시간으로 표시돼요!</p>
         <div class="family-cheer-list">${familyRowsHtml}</div>
       </div>
 
@@ -158,7 +161,15 @@
     });
 
     const boardShareBtn = container.querySelector('#btn-board-share');
-    if (boardShareBtn) boardShareBtn.onclick = () => app.shareTodayProgress(profileId);
+    if (boardShareBtn) {
+      boardShareBtn.onclick = async () => {
+        if (global.AppSound) global.AppSound.tap();
+        if (global.AppCloudSync) {
+          await global.AppCloudSync.syncAllLocalProfiles();
+          global.AppFeedback.showToast('🟢 실시간 응원 보드를 최신화했어요!', 1800);
+        }
+      };
+    }
 
     const courseBtn = container.querySelector('#btn-board-course');
     if (courseBtn) {

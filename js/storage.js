@@ -212,6 +212,12 @@
     return state.profiles[profileId];
   }
 
+  function syncProfileToCloud(profile) {
+    if (global.AppCloudSync && profile) {
+      global.AppCloudSync.pushProfile(profile);
+    }
+  }
+
   function createProfile(options) {
     const id = 'u_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5);
     const p = createDefaultProfile(id, {
@@ -229,6 +235,7 @@
     state.profileOrder.push(id);
     state.lastProfileId = id;
     saveState(state);
+    syncProfileToCloud(p);
     return p;
   }
 
@@ -244,31 +251,65 @@
   }
 
   /**
-   * 실제 등록된 계정 + 다른 폰에서 공유받은 친구/가족의 당일 학습 진도 목록
+   * 실제 등록된 계정 + Supabase 클라우드 실시간 가족/친구 + 공유 링크 친구 통합 목록
    */
   function getTodayParticipants() {
     const today = getTodayStr();
-    const localList = getAllProfiles().map((p) => ({
-      id: p.id,
-      isLocal: true,
-      displayName: p.displayName,
-      grade: p.grade,
-      avatar: p.avatar,
-      avatarImage: p.avatarImage,
-      profileStyle: p.profileStyle,
-      dailyGoalXp: p.dailyGoalXp,
-      todayXp: getTodayXp(p.id),
-      todayPoints: getTodayPoints(p.id),
-      totalPoints: p.points || 0,
-      streak: p.streak || 0,
-      cheersReceived: p.cheersReceived || 0
-    }));
+    const map = new Map();
 
-    const peerList = (state.syncedPeers || []).map((peer) => {
+    // 1. 클라우드 실시간 참여자 (다른 휴대폰의 모든 가족·친구!)
+    const cloudRows = global.AppCloudSync ? global.AppCloudSync.getCloudLearners() : [];
+    cloudRows.forEach((row) => {
+      if (!row || !row.id) return;
+      const isSameDay = row.today_date === today;
+      map.set(row.id, {
+        id: row.id,
+        isLocal: Boolean(state.profiles[row.id]),
+        isCloud: true,
+        displayName: row.display_name,
+        grade: row.grade || 'g3',
+        avatar: row.avatar || '🌷',
+        avatarImage: row.avatar_image || null,
+        profileStyle: row.profile_style || { frame: 'frame_basic', title: 'title_sprout', charm: 'charm_none' },
+        dailyGoalXp: Number(row.daily_goal_xp) || 30,
+        todayXp: isSameDay ? (Number(row.today_xp) || 0) : 0,
+        todayPoints: isSameDay ? (Number(row.today_points) || 0) : 0,
+        totalPoints: Number(row.total_points) || 0,
+        streak: Number(row.streak) || 0,
+        cheersReceived: Number(row.cheers_received) || 0
+      });
+    });
+
+    // 2. 내 기기 로컬 계정 (최신 로컬 값 반영 + 클라우드 응원 수 병합)
+    getAllProfiles().forEach((p) => {
+      const existing = map.get(p.id);
+      const mergedCheers = Math.max(p.cheersReceived || 0, existing ? existing.cheersReceived : 0);
+      map.set(p.id, {
+        id: p.id,
+        isLocal: true,
+        isCloud: Boolean(existing),
+        displayName: p.displayName,
+        grade: p.grade,
+        avatar: p.avatar,
+        avatarImage: p.avatarImage,
+        profileStyle: p.profileStyle,
+        dailyGoalXp: p.dailyGoalXp,
+        todayXp: getTodayXp(p.id),
+        todayPoints: getTodayPoints(p.id),
+        totalPoints: p.points || 0,
+        streak: p.streak || 0,
+        cheersReceived: mergedCheers
+      });
+    });
+
+    // 3. 구버전 수동 공유 친구 유지
+    (state.syncedPeers || []).forEach((peer) => {
+      if (map.has(peer.id)) return;
       const isSameDay = peer.date === today;
-      return {
+      map.set(peer.id, {
         id: peer.id,
         isLocal: false,
+        isCloud: false,
         displayName: peer.displayName,
         grade: peer.grade || 'g3',
         avatar: peer.avatar || '🌟',
@@ -280,12 +321,13 @@
         totalPoints: peer.totalPoints || 0,
         streak: peer.streak || 0,
         cheersReceived: peer.cheersReceived || 0
-      };
+      });
     });
 
-    return [...localList, ...peerList].sort((a, b) => {
+    return Array.from(map.values()).sort((a, b) => {
       if (b.todayPoints !== a.todayPoints) return b.todayPoints - a.todayPoints;
-      return b.todayXp - a.todayXp;
+      if (b.todayXp !== a.todayXp) return b.todayXp - a.todayXp;
+      return b.totalPoints - a.totalPoints;
     });
   }
 
@@ -377,6 +419,7 @@
       p.avatarImage = patch.avatarImage;
     }
     saveState(state);
+    syncProfileToCloud(p);
   }
 
   function getTodayXp(profileId) {
@@ -478,6 +521,7 @@
       ...(patch.charm ? { charm: patch.charm } : {})
     };
     saveState(state);
+    syncProfileToCloud(p);
   }
 
   function purchaseCosmetic(profileId, itemId, price) {
@@ -600,6 +644,7 @@
 
     const newBadges = evaluateBadges(p);
     saveState(state);
+    syncProfileToCloud(p);
 
     return {
       todayXp: p.dailyXp[today],
@@ -640,6 +685,7 @@
 
     const newBadges = evaluateBadges(p);
     saveState(state);
+    syncProfileToCloud(p);
     return { stars, earnedSticker, stageBonusPoints, newBadges };
   }
 
@@ -651,6 +697,7 @@
     addDailyPoints(p, 25);
     evaluateBadges(p);
     saveState(state);
+    syncProfileToCloud(p);
     return 25;
   }
 
@@ -723,15 +770,25 @@
       addDailyPoints(p, 15);
       evaluateBadges(p);
       saveState(state);
+      syncProfileToCloud(p);
     }
   }
 
   function sendCheer(targetProfileId) {
+    if (global.AppCloudSync) {
+      global.AppCloudSync.sendCheer(targetProfileId);
+    }
     const p = getProfile(targetProfileId);
     if (p) {
       p.cheersReceived = (p.cheersReceived || 0) + 1;
       saveState(state);
       return p.cheersReceived;
+    }
+    const cloudRows = global.AppCloudSync ? global.AppCloudSync.getCloudLearners() : [];
+    const cloudRow = cloudRows.find((r) => r.id === targetProfileId);
+    if (cloudRow) {
+      cloudRow.cheers_received = (Number(cloudRow.cheers_received) || 0) + 1;
+      return cloudRow.cheers_received;
     }
     const peer = (state.syncedPeers || []).find((x) => x.id === targetProfileId);
     if (peer) {
@@ -739,7 +796,7 @@
       saveState(state);
       return peer.cheersReceived;
     }
-    return 0;
+    return 1;
   }
 
   function getRecent7Days(profileId) {
