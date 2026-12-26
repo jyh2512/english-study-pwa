@@ -18,12 +18,72 @@
 
     init() {
       this.registerServiceWorker();
+      this.checkIncomingPeerShare();
       const savedProfileId = global.AppStorage.getAutoLoginProfileId();
       if (savedProfileId) {
         this.selectProfile(savedProfileId, { isAuto: true });
       } else {
         this.render();
       }
+    },
+
+    checkIncomingPeerShare() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const peerCode = params.get('peer');
+        if (!peerCode) return;
+        const imported = global.AppStorage.importSharePayload(peerCode);
+        const cleanUrl = window.location.origin + window.location.pathname;
+        window.history.replaceState({}, document.title, cleanUrl);
+        if (imported) {
+          setTimeout(() => {
+            global.AppFeedback.showToast(
+              `🎉 ${imported.displayName}님의 오늘 진도(🪙 +${imported.todayPoints} P)가 함께 공부 보드에 추가됐어요!`,
+              3600
+            );
+          }, 300);
+        }
+      } catch (e) {}
+    },
+
+    shareTodayProgress(profileId) {
+      const p = global.AppStorage.getProfile(profileId);
+      if (!p) return;
+      const code = global.AppStorage.encodeSharePayload(profileId);
+      const base = window.location.origin + window.location.pathname;
+      const shareUrl = `${base}?peer=${code}`;
+      const todayPts = global.AppStorage.getTodayPoints(profileId);
+      const todayXp = global.AppStorage.getTodayXp(profileId);
+      const text = `${p.displayName}의 오늘 영어 공부 진도: 🪙 +${todayPts} P (${todayXp}/${p.dailyGoalXp} XP)! 링크를 눌러 함께 응원 보드에 등록해 보세요!`;
+
+      if (navigator.share) {
+        navigator.share({ title: '우리집 영어놀이터 · 오늘 진도 공유', text, url: shareUrl }).catch(() => {});
+        return;
+      }
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(`${text}\n${shareUrl}`)
+          .then(() => global.AppFeedback.showToast('📤 오늘 진도 공유 링크를 복사했어요! 카톡에 붙여넣어 보내 보세요!'))
+          .catch(() => this.showManualShareModal(shareUrl, p.displayName));
+      } else {
+        this.showManualShareModal(shareUrl, p.displayName);
+      }
+    },
+
+    showManualShareModal(shareUrl, name) {
+      const esc = global.AppFeedback.escapeHtml;
+      global.AppFeedback.showModal(`
+        <div class="modal-emoji">📤</div>
+        <h2 class="modal-title">${esc(name)} 오늘 진도 공유 링크</h2>
+        <p class="modal-desc">아래 링크를 복사해 다른 폰(카톡 등)으로 보내면 내 이름과 오늘 포인트가 친구 화면에 바로 표시돼요!</p>
+        <input type="text" class="text-input" id="share-url-input" readonly value="${esc(shareUrl)}" style="font-size:12px;" />
+        <button type="button" class="btn btn-primary btn-full" id="share-close-btn">닫기</button>
+      `, (root, close) => {
+        const inp = root.querySelector('#share-url-input');
+        inp.focus();
+        inp.select();
+        root.querySelector('#share-close-btn').onclick = () => close();
+      });
     },
 
     registerServiceWorker() {

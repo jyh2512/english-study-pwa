@@ -41,96 +41,113 @@
       const cos = global.AppCosmetics;
       const cur = global.AppCurriculum;
 
-      const cardsHtml = profiles.map((p) => {
-        const todayXp = global.AppStorage.getTodayXp(p.id);
-        const todayPts = global.AppStorage.getTodayPoints(p.id);
-        const xpPct = Math.min(100, Math.round((todayXp / p.dailyGoalXp) * 100));
-        const hasPin = Boolean(p.pin);
-        const gm = cur.getGradeMeta(p.grade);
-        const tb = cur.getTextbookMeta(p.textbook);
-        const bannerCls = cos ? cos.getBannerClass(p) : 'banner_basic';
-        const titleObj = cos ? cos.getTitleObj(p) : null;
-        const avatarHtml = cos ? cos.renderAvatarBadge(p, 'md') : `<div class="profile-avatar-circle">${p.avatar}</div>`;
+      const cardsHtml = profiles.length > 0
+        ? profiles.map((p) => {
+          const todayXp = global.AppStorage.getTodayXp(p.id);
+          const todayPts = global.AppStorage.getTodayPoints(p.id);
+          const xpPct = Math.min(100, Math.round((todayXp / p.dailyGoalXp) * 100));
+          const hasPin = Boolean(p.pin);
+          const gm = cur.getGradeMeta(p.grade);
+          const tb = cur.getTextbookMeta(p.textbook);
+          const bannerCls = cos ? cos.getBannerClass(p) : 'banner_basic';
+          const titleObj = cos ? cos.getTitleObj(p) : null;
+          const avatarHtml = cos ? cos.renderAvatarBadge(p, 'md') : `<div class="profile-avatar-circle">${p.avatar}</div>`;
 
-        return `
-          <div class="profile-card ${gm.code === 'm2' ? 'g8' : (gm.code === 'g3' || gm.code === 'g5' ? gm.code : 'g5')} ${bannerCls !== 'banner_basic' ? bannerCls : ''}" role="button" tabindex="0" data-profile="${p.id}">
-            <div class="profile-card-top">
-              ${avatarHtml}
-              <div class="profile-meta">
-                <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:4px;">
-                  ${titleObj ? `<span class="title-pill">${titleObj.preview} ${esc(titleObj.label)}</span>` : ''}
-                  <span class="profile-grade-tag" style="margin-bottom:0;">${esc(gm.label)}</span>
-                  <span class="login-status-pill ${hasPin ? 'set' : ''}">${hasPin ? '🔒 로그인' : '✨ 첫 설정'}</span>
+          return `
+            <div class="profile-card ${gm.code === 'm2' ? 'g8' : (gm.code === 'g3' || gm.code === 'g5' ? gm.code : 'g5')} ${bannerCls !== 'banner_basic' ? bannerCls : ''}" role="button" tabindex="0" data-profile="${p.id}">
+              <div class="profile-card-top">
+                ${avatarHtml}
+                <div class="profile-meta">
+                  <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:4px;">
+                    ${titleObj ? `<span class="title-pill">${titleObj.preview} ${esc(titleObj.label)}</span>` : ''}
+                    <span class="profile-grade-tag" style="margin-bottom:0;">${esc(gm.label)}</span>
+                    <span class="login-status-pill ${hasPin ? 'set' : ''}">${hasPin ? '🔒 로그인' : '✨ 첫 설정'}</span>
+                  </div>
+                  <div class="profile-name-row">
+                    <h2 class="profile-name">${esc(p.displayName)}</h2>
+                    <div style="display:flex; gap:4px;">
+                      <button type="button" class="icon-btn rename-btn" data-rename="${p.id}" title="이름 바꾸기">✏️</button>
+                      <button type="button" class="icon-btn delete-btn" data-delete="${p.id}" title="계정 삭제">🗑️</button>
+                    </div>
+                  </div>
+                  <p class="profile-focus">📚 ${esc(tb.short)} · 오늘 모은 포인트 <strong>🪙 +${todayPts} P</strong></p>
                 </div>
-                <div class="profile-name-row">
-                  <h2 class="profile-name">${esc(p.displayName)}</h2>
-                  <button type="button" class="icon-btn rename-btn" data-rename="${p.id}" title="캐릭터 이름 바꾸기">✏️</button>
+              </div>
+
+              <div class="profile-metrics">
+                <span class="metric-chip">🔥 ${p.streak}일 연속</span>
+                <span class="metric-chip">🪙 보유 ${p.points || 0} P</span>
+                <span class="metric-chip">🗺️ ${p.completedStages.length}/6단계</span>
+              </div>
+
+              <div class="profile-progress-wrap">
+                <div class="profile-progress-label">
+                  <span>오늘의 학습 진도 (${xpPct}%)</span>
+                  <span>${todayXp} / ${p.dailyGoalXp} XP ${todayXp >= p.dailyGoalXp ? '🏅 목표 달성!' : ''}</span>
                 </div>
-                <p class="profile-focus">📚 ${esc(tb.short)} · 오늘 모은 포인트 <strong>🪙 +${todayPts} P</strong></p>
+                <div class="progress-track">
+                  <div class="progress-fill" style="width:${xpPct}%"></div>
+                </div>
               </div>
             </div>
-
-            <div class="profile-metrics">
-              <span class="metric-chip">🔥 ${p.streak}일 연속</span>
-              <span class="metric-chip">🪙 보유 ${p.points || 0} P</span>
-              <span class="metric-chip">🗺️ ${p.completedStages.length}/6단계</span>
-            </div>
-
-            <div class="profile-progress-wrap">
-              <div class="profile-progress-label">
-                <span>오늘의 학습 진도 (${xpPct}%)</span>
-                <span>${todayXp} / ${p.dailyGoalXp} XP ${todayXp >= p.dailyGoalXp ? '🏅 목표 달성!' : ''}</span>
-              </div>
-              <div class="progress-track">
-                <div class="progress-fill" style="width:${xpPct}%"></div>
-              </div>
-            </div>
+          `;
+        }).join('')
+        : `
+          <div class="card" style="text-align:center; padding:28px 20px;">
+            <div style="font-size:52px; margin-bottom:10px;">🌱</div>
+            <h2 class="section-title" style="font-size:18px;">아직 등록된 학생 계정이 없어요!</h2>
+            <p class="section-sub">
+              아래 버튼을 눌러 내 이름, 학년(초3~중3), 학교 교과서, 하루 학습량을 설정하고 바로 시작해 보세요!
+            </p>
           </div>
         `;
-      }).join('');
 
-      const rankedToday = profiles.slice().sort((a, b) => {
-        const dp = global.AppStorage.getTodayPoints(b.id) - global.AppStorage.getTodayPoints(a.id);
-        if (dp !== 0) return dp;
-        return global.AppStorage.getTodayXp(b.id) - global.AppStorage.getTodayXp(a.id);
-      });
+      const participants = global.AppStorage.getTodayParticipants();
 
-      const todayBoardHtml = `
-        <section class="card" style="margin-top:16px;">
-          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
-            <div>
-              <h3 class="section-title" style="font-size:15.5px; margin-bottom:2px;">🔥 오늘의 함께 공부 진도 보드</h3>
-              <p class="section-sub">서로 오늘 쌓은 포인트와 목표 진도를 보며 응원해요!</p>
+      const todayBoardHtml = participants.length > 0
+        ? `
+          <section class="card" style="margin-top:16px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+              <div>
+                <h3 class="section-title" style="font-size:15.5px; margin-bottom:2px;">🔥 오늘의 함께 공부 진도 보드</h3>
+                <p class="section-sub">실제 등록된 친구·가족들의 오늘 포인트와 학습 진도예요!</p>
+              </div>
             </div>
-          </div>
-          <div class="family-cheer-list">
-            ${rankedToday.map((m, idx) => {
-              const tXp = global.AppStorage.getTodayXp(m.id);
-              const tPts = global.AppStorage.getTodayPoints(m.id);
-              const pct = Math.min(100, Math.round((tXp / m.dailyGoalXp) * 100));
-              const medal = tPts > 0 && idx === 0 ? '🥇' : tPts > 0 && idx === 1 ? '🥈' : tPts > 0 && idx === 2 ? '🥉' : '🌱';
-              return `
-                <div class="family-cheer-row" style="flex-direction:column; align-items:stretch; gap:8px;">
-                  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                    <div style="display:flex; align-items:center; gap:9px;">
-                      <span style="font-size:16px;">${medal}</span>
-                      ${cos.renderAvatarBadge(m, 'sm')}
-                      <div>
-                        <div style="font-size:14px; font-weight:900;">${esc(m.displayName)} <span style="font-size:11px; color:var(--text-sub); font-weight:700;">(${esc(cur.getGradeMeta(m.grade).short)})</span></div>
-                        <div style="font-size:11.5px; color:var(--text-sub);">오늘 <strong>🪙 +${tPts} P</strong> · ${tXp}/${m.dailyGoalXp} XP (${pct}%)</div>
+            <div class="family-cheer-list">
+              ${participants.map((m, idx) => {
+                const pct = Math.min(100, Math.round((m.todayXp / m.dailyGoalXp) * 100));
+                const medal = m.todayPoints > 0 && idx === 0 ? '🥇' : m.todayPoints > 0 && idx === 1 ? '🥈' : m.todayPoints > 0 && idx === 2 ? '🥉' : '🌱';
+                return `
+                  <div class="family-cheer-row" style="flex-direction:column; align-items:stretch; gap:8px;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                      <div style="display:flex; align-items:center; gap:9px;">
+                        <span style="font-size:16px;">${medal}</span>
+                        ${cos.renderAvatarBadge(m, 'sm')}
+                        <div>
+                          <div style="font-size:14px; font-weight:900;">
+                            ${esc(m.displayName)}
+                            <span style="font-size:11px; color:var(--text-sub); font-weight:700;">(${esc(cur.getGradeMeta(m.grade).short)}${m.isLocal ? '' : ' · 공유됨'})</span>
+                          </div>
+                          <div style="font-size:11.5px; color:var(--text-sub);">오늘 <strong>🪙 +${m.todayPoints} P</strong> · ${m.todayXp}/${m.dailyGoalXp} XP (${pct}%)</div>
+                        </div>
                       </div>
+                      <span class="metric-chip" style="font-size:11px;">${pct >= 100 ? '🏅 완료!' : `${pct}%`}</span>
                     </div>
-                    <span class="metric-chip" style="font-size:11px;">${pct >= 100 ? '🏅 완료!' : `${pct}%`}</span>
+                    <div class="progress-track" style="height:7px;">
+                      <div class="progress-fill" style="width:${pct}%"></div>
+                    </div>
                   </div>
-                  <div class="progress-track" style="height:7px;">
-                    <div class="progress-fill" style="width:${pct}%"></div>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </section>
-      `;
+                `;
+              }).join('')}
+            </div>
+            ${participants.length === 1 ? `
+              <p style="font-size:11.5px; color:var(--text-muted); margin:10px 0 0; text-align:center;">
+                💡 가족·친구 계정을 추가하거나 다른 폰에서 보낸 진도 공유 링크를 열면 함께 표시돼요!
+              </p>
+            ` : ''}
+          </section>
+        `
+        : '';
 
       container.innerHTML = `
         <section class="home-hero">
@@ -173,7 +190,7 @@
           renderScreen();
         };
         card.addEventListener('click', (e) => {
-          if (e.target.closest('.rename-btn')) return;
+          if (e.target.closest('.rename-btn') || e.target.closest('.delete-btn')) return;
           choose();
         });
         card.addEventListener('keydown', (e) => {
@@ -224,6 +241,32 @@
               global.AppStorage.renameProfile(pid, input.value);
               close();
               global.AppFeedback.showToast('이름을 바꿨어요!');
+              renderScreen();
+            };
+          });
+        });
+      });
+
+      container.querySelectorAll('.delete-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const pid = btn.dataset.delete;
+          const p = global.AppStorage.getProfile(pid);
+          if (!p) return;
+          global.AppFeedback.showModal(`
+            <div class="modal-emoji">🗑️</div>
+            <h2 class="modal-title">"${esc(p.displayName)}" 계정을 삭제할까요?</h2>
+            <p class="modal-desc">이 계정의 학습 기록과 포인트가 기기에서 지워져요.</p>
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="btn btn-outline" style="flex:1;" id="del-cancel">취소</button>
+              <button type="button" class="btn btn-danger" style="flex:1;" id="del-ok">삭제하기</button>
+            </div>
+          `, (root, close) => {
+            root.querySelector('#del-cancel').onclick = () => close();
+            root.querySelector('#del-ok').onclick = () => {
+              global.AppStorage.deleteProfile(pid);
+              close();
+              global.AppFeedback.showToast(`"${p.displayName}" 계정을 삭제했어요.`);
               renderScreen();
             };
           });

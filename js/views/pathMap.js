@@ -75,34 +75,27 @@
     }).join('');
 
     const pendingWrong = (p.wrongNotes || []).filter((n) => !n.resolved).length;
-    const allProfiles = global.AppStorage.getAllProfiles();
-    const sortedToday = allProfiles.slice().sort((a, b) => {
-      const dp = global.AppStorage.getTodayPoints(b.id) - global.AppStorage.getTodayPoints(a.id);
-      if (dp !== 0) return dp;
-      return global.AppStorage.getTodayXp(b.id) - global.AppStorage.getTodayXp(a.id);
-    });
+    const participants = global.AppStorage.getTodayParticipants();
 
     const peerStripHtml = `
       <section class="card" style="margin-bottom:14px; padding:14px 16px;">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
-          <div style="font-size:14px; font-weight:900;">🔥 오늘 함께 공부 중 (당일 포인트 현황)</div>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-see-board" style="padding:4px 9px; font-size:11px;">응원 보드</button>
+          <div style="font-size:14px; font-weight:900;">🔥 오늘 함께 공부 중 (당일 포인트)</div>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-share-today" style="padding:4px 9px; font-size:11px;">📤 진도 공유</button>
         </div>
         <div style="display:flex; flex-direction:column; gap:8px;">
-          ${sortedToday.map((m) => {
-            const mTodayXp = global.AppStorage.getTodayXp(m.id);
-            const mTodayPts = global.AppStorage.getTodayPoints(m.id);
-            const mPct = Math.min(100, Math.round((mTodayXp / m.dailyGoalXp) * 100));
+          ${participants.map((m) => {
+            const mPct = Math.min(100, Math.round((m.todayXp / m.dailyGoalXp) * 100));
             const isMe = m.id === profileId;
             return `
               <div style="background:${isMe ? 'var(--accent-soft)' : 'var(--bg-soft)'}; border-radius:13px; padding:9px 11px; border:1px solid ${isMe ? 'var(--accent)' : 'transparent'};">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:5px;">
                   <div style="display:flex; align-items:center; gap:8px;">
                     ${global.AppCosmetics.renderAvatarBadge(m, 'sm')}
-                    <span style="font-size:13px; font-weight:900;">${esc(m.displayName)}${isMe ? ' (나)' : ''}</span>
+                    <span style="font-size:13px; font-weight:900;">${esc(m.displayName)}${isMe ? ' (나)' : (m.isLocal ? '' : ' · 친구')}</span>
                   </div>
                   <div style="display:flex; align-items:center; gap:6px;">
-                    <span style="font-size:12px; font-weight:900; color:#A66A08;">🪙 오늘 +${mTodayPts} P</span>
+                    <span style="font-size:12px; font-weight:900; color:#A66A08;">🪙 오늘 +${m.todayPoints} P</span>
                     <button type="button" class="btn btn-soft btn-sm peer-cheer-btn" data-target="${m.id}" style="padding:3px 8px; font-size:11px;">👏 ${m.cheersReceived || 0}</button>
                   </div>
                 </div>
@@ -116,6 +109,11 @@
             `;
           }).join('')}
         </div>
+        ${participants.length <= 1 ? `
+          <div style="font-size:11.5px; color:var(--text-muted); margin-top:8px;">
+            💡 다른 폰 친구·형제와 함께 보려면 <strong>📤 진도 공유</strong> 링크를 카톡으로 보내 보세요!
+          </div>
+        ` : ''}
       </section>
     `;
 
@@ -196,17 +194,16 @@
     const trainBtn = container.querySelector('#btn-go-training');
     if (trainBtn) trainBtn.onclick = () => app.setTab('training');
 
-    const seeBoardBtn = container.querySelector('#btn-see-board');
-    if (seeBoardBtn) seeBoardBtn.onclick = () => app.setTab('board');
+    const shareBtn = container.querySelector('#btn-share-today');
+    if (shareBtn) shareBtn.onclick = () => app.shareTodayProgress(profileId);
 
     container.querySelectorAll('.peer-cheer-btn').forEach((btn) => {
       btn.onclick = () => {
         const tid = btn.dataset.target;
-        const target = global.AppStorage.getProfile(tid);
         const cnt = global.AppStorage.sendCheer(tid);
         if (global.AppSound) global.AppSound.heart();
         btn.textContent = `👏 ${cnt}`;
-        global.AppFeedback.showToast(`${target.displayName}에게 따뜻한 응원을 보냈어요! 💛`, 1800);
+        global.AppFeedback.showToast('따뜻한 응원을 보냈어요! 💛', 1800);
       };
     });
 

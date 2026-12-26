@@ -93,16 +93,13 @@
 
   function createDefaultState() {
     return {
-      version: 3,
+      version: 4,
       soundEnabled: true,
       activeProfileId: null,
       autoLoginProfileId: null,
-      profileOrder: ['g3', 'g5', 'g8'],
-      profiles: {
-        g3: createDefaultProfile('g3', { grade: 'g3', displayName: '피치', avatar: '🌷' }),
-        g5: createDefaultProfile('g5', { grade: 'g5', displayName: '민트', avatar: '🌿' }),
-        g8: createDefaultProfile('g8', { grade: 'm2', displayName: '로키', avatar: '🚀' })
-      }
+      profileOrder: [],
+      profiles: {},
+      syncedPeers: [] // 다른 기기에서 진도 공유 링크로 추가된 실제 친구/가족 당일 진도
     };
   }
 
@@ -129,11 +126,6 @@
     if (!merged.dailyPoints || typeof merged.dailyPoints !== 'object') {
       merged.dailyPoints = {};
     }
-    // 기본 학년명('초3','초5','중2')만 남아있던 기존 프로필을 귀여운 캐릭터 이름으로 자동 전환
-    const legacyNames = { '초3': '피치', '초5': '민트', '중2': '로키' };
-    if (legacyNames[merged.displayName]) {
-      merged.displayName = legacyNames[merged.displayName];
-    }
     const gm = gradeMetaOf(merged.grade);
     merged.gradeLabel = gm.label;
     merged.focusText = gm.focus;
@@ -152,13 +144,18 @@
       const defaults = createDefaultState();
       const rawProfiles = (parsed && parsed.profiles) || {};
       const profiles = {};
+      const presetDummyIds = new Set(['g3', 'g5', 'g8']);
+      const dummyNames = new Set(['피치', '민트', '로키', '초3', '초5', '중2']);
 
       Object.keys(rawProfiles).forEach((pid) => {
-        profiles[pid] = normalizeProfile(pid, rawProfiles[pid]);
+        const rawP = rawProfiles[pid];
+        if (!rawP) return;
+        // 한 번도 로그인(비밀번호 설정)하거나 공부하지 않은 가상 기본 계정은 자동 제거
+        const isUnusedPreset = presetDummyIds.has(pid) && !rawP.pin && (Number(rawP.totalXp) || 0) === 0;
+        const isUnclaimedDummy = presetDummyIds.has(pid) && !rawP.pin && dummyNames.has(rawP.displayName);
+        if (isUnusedPreset || isUnclaimedDummy) return;
+        profiles[pid] = normalizeProfile(pid, rawP);
       });
-      if (Object.keys(profiles).length === 0) {
-        return defaults;
-      }
 
       const order = Array.isArray(parsed.profileOrder)
         ? parsed.profileOrder.filter((id) => Boolean(profiles[id]))
@@ -167,12 +164,18 @@
         if (!order.includes(id)) order.push(id);
       });
 
+      const autoId = parsed.autoLoginProfileId && profiles[parsed.autoLoginProfileId]
+        ? parsed.autoLoginProfileId
+        : null;
+
       return {
         ...defaults,
         ...parsed,
-        version: 3,
+        version: 4,
+        autoLoginProfileId: autoId,
         profileOrder: order,
-        profiles
+        profiles,
+        syncedPeers: Array.isArray(parsed.syncedPeers) ? parsed.syncedPeers : []
       };
     } catch (err) {
       console.warn('Storage load error, resetting:', err);
@@ -224,13 +227,123 @@
   }
 
   function deleteProfile(profileId) {
-    if (!state.profiles[profileId] || state.profileOrder.length <= 1) return false;
+    if (!state.profiles[profileId]) return false;
     delete state.profiles[profileId];
     state.profileOrder = state.profileOrder.filter((id) => id !== profileId);
     if (state.autoLoginProfileId === profileId) state.autoLoginProfileId = null;
     if (state.activeProfileId === profileId) state.activeProfileId = null;
     saveState(state);
     return true;
+  }
+
+  /**
+   * 실제 등록된 계정 + 다른 폰에서 공유받은 친구/가족의 당일 학습 진도 목록
+   */
+  function getTodayParticipants() {
+    const today = getTodayStr();
+    const localList = getAllProfiles().map((p) => ({
+      id: p.id,
+      isLocal: true,
+      displayName: p.displayName,
+      grade: p.grade,
+      avatar: p.avatar,
+      avatarImage: p.avatarImage,
+      profileStyle: p.profileStyle,
+      dailyGoalXp: p.dailyGoalXp,
+      todayXp: getTodayXp(p.id),
+      todayPoints: getTodayPoints(p.id),
+      totalPoints: p.points || 0,
+      streak: p.streak || 0,
+      cheersReceived: p.cheersReceived || 0
+    }));
+
+    const peerList = (state.syncedPeers || []).map((peer) => {
+      const isSameDay = peer.date === today;
+      return {
+        id: peer.id,
+        isLocal: false,
+        displayName: peer.displayName,
+        grade: peer.grade || 'g3',
+        avatar: peer.avatar || '🌟',
+        avatarImage: null,
+        profileStyle: peer.profileStyle || { frame: 'frame_basic', title: 'title_sprout', charm: 'charm_none' },
+        dailyGoalXp: peer.dailyGoalXp || 30,
+        todayXp: isSameDay ? (peer.todayXp || 0) : 0,
+        todayPoints: isSameDay ? (peer.todayPoints || 0) : 0,
+        totalPoints: peer.totalPoints || 0,
+        streak: peer.streak || 0,
+        cheersReceived: peer.cheersReceived || 0
+      };
+    });
+
+    return [...localList, ...peerList].sort((a, b) => {
+      if (b.todayPoints !== a.todayPoints) return b.todayPoints - a.todayPoints;
+      return b.todayXp - a.todayXp;
+    });
+  }
+
+  function encodeSharePayload(profileId) {
+    const p = getProfile(profileId);
+    if (!p) return '';
+    const payload = {
+      id: p.id,
+      n: p.displayName,
+      g: p.grade,
+      a: p.avatar,
+      dg: p.dailyGoalXp,
+      tx: getTodayXp(profileId),
+      tp: getTodayPoints(profileId),
+      pts: p.points || 0,
+      st: p.streak || 0,
+      d: getTodayStr()
+    };
+    const json = JSON.stringify(payload);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    bytes.forEach((b) => { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function importSharePayload(code) {
+    try {
+      const pad = code.length % 4 === 0 ? '' : '='.repeat(4 - (code.length % 4));
+      const b64 = code.replace(/-/g, '+').replace(/_/g, '/') + pad;
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const data = JSON.parse(new TextDecoder().decode(bytes));
+      if (!data || !data.n) return null;
+
+      // 자기 기기에 이미 있는 동일 계정이면 무시
+      if (state.profiles[data.id]) return null;
+
+      if (!Array.isArray(state.syncedPeers)) state.syncedPeers = [];
+      const peerObj = {
+        id: 'peer_' + (data.id || Date.now()),
+        displayName: String(data.n).slice(0, 12),
+        grade: data.g || 'g3',
+        avatar: data.a || '🌟',
+        dailyGoalXp: Number(data.dg) || 30,
+        todayXp: Number(data.tx) || 0,
+        todayPoints: Number(data.tp) || 0,
+        totalPoints: Number(data.pts) || 0,
+        streak: Number(data.st) || 0,
+        date: data.d || getTodayStr(),
+        cheersReceived: 0
+      };
+
+      const idx = state.syncedPeers.findIndex((x) => x.id === peerObj.id || x.displayName === peerObj.displayName);
+      if (idx >= 0) {
+        peerObj.cheersReceived = state.syncedPeers[idx].cheersReceived || 0;
+        state.syncedPeers[idx] = peerObj;
+      } else {
+        state.syncedPeers.push(peerObj);
+      }
+      saveState(state);
+      return peerObj;
+    } catch (e) {
+      return null;
+    }
   }
 
   function updateProfileSettings(profileId, patch) {
@@ -592,10 +705,18 @@
 
   function sendCheer(targetProfileId) {
     const p = getProfile(targetProfileId);
-    if (!p) return 0;
-    p.cheersReceived = (p.cheersReceived || 0) + 1;
-    saveState(state);
-    return p.cheersReceived;
+    if (p) {
+      p.cheersReceived = (p.cheersReceived || 0) + 1;
+      saveState(state);
+      return p.cheersReceived;
+    }
+    const peer = (state.syncedPeers || []).find((x) => x.id === targetProfileId);
+    if (peer) {
+      peer.cheersReceived = (peer.cheersReceived || 0) + 1;
+      saveState(state);
+      return peer.cheersReceived;
+    }
+    return 0;
   }
 
   function getRecent7Days(profileId) {
@@ -668,6 +789,9 @@
     getProfile,
     createProfile,
     deleteProfile,
+    getTodayParticipants,
+    encodeSharePayload,
+    importSharePayload,
     updateProfileSettings,
     getTodayXp,
     getTodayPoints,

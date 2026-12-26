@@ -1,7 +1,7 @@
 (function (global) {
   function render(container, app, profileId) {
     const p = global.AppStorage.getProfile(profileId);
-    const allProfiles = global.AppStorage.getAllProfiles();
+    const participants = global.AppStorage.getTodayParticipants();
     const esc = global.AppFeedback.escapeHtml;
     const weekDays = global.AppStorage.getRecent7Days(profileId);
     const todayXp = global.AppStorage.getTodayXp(profileId);
@@ -55,21 +55,13 @@
       `
       : '';
 
-    const sortedProfiles = allProfiles.slice().sort((a, b) => {
-      const dp = global.AppStorage.getTodayPoints(b.id) - global.AppStorage.getTodayPoints(a.id);
-      if (dp !== 0) return dp;
-      return global.AppStorage.getTodayXp(b.id) - global.AppStorage.getTodayXp(a.id);
-    });
-
-    const familyRowsHtml = sortedProfiles.map((member, idx) => {
-      const memberTodayXp = global.AppStorage.getTodayXp(member.id);
-      const memberTodayPts = global.AppStorage.getTodayPoints(member.id);
-      const pct = Math.min(100, Math.round((memberTodayXp / member.dailyGoalXp) * 100));
+    const familyRowsHtml = participants.map((member, idx) => {
+      const pct = Math.min(100, Math.round((member.todayXp / member.dailyGoalXp) * 100));
       const isMe = member.id === profileId;
       const cos = global.AppCosmetics;
       const titleObj = cos ? cos.getTitleObj(member) : null;
       const avatarHtml = cos ? cos.renderAvatarBadge(member, 'sm') : `<span style="font-size:26px;">${member.avatar}</span>`;
-      const medal = memberTodayPts > 0 && idx === 0 ? '🥇' : memberTodayPts > 0 && idx === 1 ? '🥈' : memberTodayPts > 0 && idx === 2 ? '🥉' : '🌱';
+      const medal = member.todayPoints > 0 && idx === 0 ? '🥇' : member.todayPoints > 0 && idx === 1 ? '🥈' : member.todayPoints > 0 && idx === 2 ? '🥉' : '🌱';
       return `
         <div class="family-cheer-row" style="flex-direction:column; align-items:stretch; gap:8px;">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
@@ -80,10 +72,10 @@
                 <div style="font-size:14px; font-weight:800; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
                   <span>${esc(member.displayName)}</span>
                   ${titleObj ? `<span class="title-pill" style="font-size:10.5px; padding:2px 7px;">${titleObj.preview} ${esc(titleObj.label)}</span>` : ''}
-                  ${isMe ? '<span style="font-size:11px; color:var(--accent-dark);">(나)</span>' : ''}
+                  ${isMe ? '<span style="font-size:11px; color:var(--accent-dark);">(나)</span>' : (member.isLocal ? '' : '<span style="font-size:11px; color:var(--text-sub);">(공유 친구)</span>')}
                 </div>
                 <div style="font-size:12px; color:var(--text-sub);">
-                  오늘 <strong style="color:#A66A08;">🪙 +${memberTodayPts} P</strong> · ${memberTodayXp}/${member.dailyGoalXp} XP · 🔥 ${member.streak}일
+                  오늘 <strong style="color:#A66A08;">🪙 +${member.todayPoints} P</strong> · ${member.todayXp}/${member.dailyGoalXp} XP · 🔥 ${member.streak}일
                 </div>
               </div>
             </div>
@@ -136,8 +128,11 @@
       </div>
 
       <div class="card">
-        <h3 class="section-title">💛 우리 함께 응원 보드</h3>
-        <p class="section-sub">경쟁이 아니라 서로 박수 쳐 주는 따뜻한 공간이에요! 버튼을 눌러 응원해 주세요.</p>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px;">
+          <h3 class="section-title" style="margin:0;">💛 우리 함께 응원 보드</h3>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-board-share">📤 오늘 진도 공유</button>
+        </div>
+        <p class="section-sub">실제 등록된 친구·가족들의 당일 진도와 포인트를 보며 응원해요!</p>
         <div class="family-cheer-list">${familyRowsHtml}</div>
       </div>
 
@@ -155,13 +150,15 @@
     container.querySelectorAll('.cheer-btn').forEach((btn) => {
       btn.onclick = () => {
         const targetId = btn.dataset.target;
-        const target = global.AppStorage.getProfile(targetId);
         const count = global.AppStorage.sendCheer(targetId);
         if (global.AppSound) global.AppSound.heart();
         btn.textContent = `👏 ${count}`;
-        global.AppFeedback.showToast(`${target.displayName}에게 따뜻한 응원을 보냈어요! 💛`);
+        global.AppFeedback.showToast('따뜻한 응원을 보냈어요! 💛');
       };
     });
+
+    const boardShareBtn = container.querySelector('#btn-board-share');
+    if (boardShareBtn) boardShareBtn.onclick = () => app.shareTodayProgress(profileId);
 
     const courseBtn = container.querySelector('#btn-board-course');
     if (courseBtn) {
