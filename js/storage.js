@@ -52,7 +52,8 @@
       textbook: config.textbook || 'common',   // 학교 교과서 출판사
       dailyGoalXp: Number(config.dailyGoalXp) || 30,
       dailyGoalChosen: Boolean(config.dailyGoalChosen),
-      points: Number(config.points) || 0,      // 학습 성과 포인트 (캐릭터 꾸미기 상점용)
+      points: Number(config.points) || 0,      // 누적 학습 포인트 (캐릭터 꾸미기 상점용)
+      dailyPoints: {},                         // { 'YYYY-MM-DD': number } 당일 획득 포인트
       totalXp: 0,
       dailyXp: {},
       streak: 0,
@@ -98,9 +99,9 @@
       autoLoginProfileId: null,
       profileOrder: ['g3', 'g5', 'g8'],
       profiles: {
-        g3: createDefaultProfile('g3', { grade: 'g3', displayName: '초3', avatar: '🌷' }),
-        g5: createDefaultProfile('g5', { grade: 'g5', displayName: '초5', avatar: '🌿' }),
-        g8: createDefaultProfile('g8', { grade: 'm2', displayName: '중2', avatar: '🚀' })
+        g3: createDefaultProfile('g3', { grade: 'g3', displayName: '피치', avatar: '🌷' }),
+        g5: createDefaultProfile('g5', { grade: 'g5', displayName: '민트', avatar: '🌿' }),
+        g8: createDefaultProfile('g8', { grade: 'm2', displayName: '로키', avatar: '🚀' })
       }
     };
   }
@@ -124,6 +125,14 @@
     // 기존에 쌓은 XP가 있지만 points가 아직 0인 기존 사용자 보정
     if (typeof (raw && raw.points) !== 'number' && merged.totalXp > 0) {
       merged.points = merged.totalXp * 2;
+    }
+    if (!merged.dailyPoints || typeof merged.dailyPoints !== 'object') {
+      merged.dailyPoints = {};
+    }
+    // 기본 학년명('초3','초5','중2')만 남아있던 기존 프로필을 귀여운 캐릭터 이름으로 자동 전환
+    const legacyNames = { '초3': '피치', '초5': '민트', '중2': '로키' };
+    if (legacyNames[merged.displayName]) {
+      merged.displayName = legacyNames[merged.displayName];
     }
     const gm = gradeMetaOf(merged.grade);
     merged.gradeLabel = gm.label;
@@ -255,6 +264,19 @@
     if (!p) return 0;
     const today = getTodayStr();
     return (p.dailyXp && p.dailyXp[today]) || 0;
+  }
+
+  function getTodayPoints(profileId) {
+    const p = getProfile(profileId);
+    if (!p) return 0;
+    const today = getTodayStr();
+    return (p.dailyPoints && p.dailyPoints[today]) || 0;
+  }
+
+  function addDailyPoints(p, pts) {
+    const today = getTodayStr();
+    if (!p.dailyPoints) p.dailyPoints = {};
+    p.dailyPoints[today] = (p.dailyPoints[today] || 0) + Math.max(0, Number(pts) || 0);
   }
 
   function setSoundEnabled(enabled) {
@@ -438,6 +460,7 @@
       pointsGained += 50; // 오늘의 목표 달성 보너스 +50 P!
     }
     p.points = (p.points || 0) + pointsGained;
+    addDailyPoints(p, pointsGained);
 
     const newBadges = evaluateBadges(p);
     saveState(state);
@@ -464,6 +487,7 @@
     // 단계 클리어 성과 보너스 포인트
     const stageBonusPoints = stars === 3 ? 30 : 20;
     p.points = (p.points || 0) + stageBonusPoints;
+    addDailyPoints(p, stageBonusPoints);
 
     let earnedSticker = null;
     const gm = gradeMetaOf(p.grade);
@@ -488,6 +512,7 @@
     if (!p) return;
     p.extraSessions = (p.extraSessions || 0) + 1;
     p.points = (p.points || 0) + 25;
+    addDailyPoints(p, 25);
     evaluateBadges(p);
     saveState(state);
     return 25;
@@ -559,6 +584,7 @@
     if (note) {
       note.resolved = true;
       p.points = (p.points || 0) + 15;
+      addDailyPoints(p, 15);
       evaluateBadges(p);
       saveState(state);
     }
@@ -644,6 +670,7 @@
     deleteProfile,
     updateProfileSettings,
     getTodayXp,
+    getTodayPoints,
     setSoundEnabled,
     setProfilePin,
     verifyProfilePin,

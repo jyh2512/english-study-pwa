@@ -2006,5 +2006,15 @@ button {
   object-fit: cover;
 }
 
+.training-tile {
+  margin-top: 0 !important;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+
+.training-tile:active {
+  transform: scale(0.97);
+  border-color: var(--accent);
+}
+
 
 

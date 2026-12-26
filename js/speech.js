@@ -5,8 +5,12 @@
   let speakingState = false;
   const mp3Cache = new Map();
 
+  // 공용 Audio 객체 (referrer 없이 Google TTS / 원어민 사전 MP3 안정 재생)
   const sharedAudio = new Audio();
   sharedAudio.preload = 'auto';
+  try {
+    sharedAudio.setAttribute('referrerpolicy', 'no-referrer');
+  } catch (e) {}
 
   function loadVoices() {
     if (!('speechSynthesis' in window)) return [];
@@ -68,24 +72,29 @@
   }
 
   /**
-   * 긴 지문을 문장 단위(최대 ~135자)로 쪼개서 지문 듣기가 끊기지 않고 끝까지 재생되도록 분할
+   * 긴 지문을 자연스러운 문장 단위(최대 150자)로 분할하여 끊김 없이 끝까지 재생
    */
   function splitIntoChunks(text) {
-    const normalized = String(text || '').replace(/\s+/g, ' ').trim();
+    const normalized = String(text || '')
+      .replace(/[—–]/g, ', ')
+      .replace(/[“”]/g, '"')
+      .replace(/[‘’]/g, "'")
+      .replace(/\s+/g, ' ')
+      .trim();
     if (!normalized) return [];
+
     const rawSentences = normalized.match(/[^.!?]+[.!?]*/g) || [normalized];
     const chunks = [];
     rawSentences.forEach((s) => {
       const trimmed = s.trim();
       if (!trimmed) return;
-      if (trimmed.length <= 135) {
+      if (trimmed.length <= 150) {
         chunks.push(trimmed);
       } else {
-        // 쉼표나 공백 기준으로 한 번 더 자연스럽게 나누기
         const parts = trimmed.split(/(?<=,)\s+/);
         let buf = '';
         parts.forEach((p) => {
-          if ((buf + ' ' + p).trim().length <= 135) {
+          if ((buf + ' ' + p).trim().length <= 150) {
             buf = (buf + ' ' + p).trim();
           } else {
             if (buf) chunks.push(buf);
@@ -133,9 +142,12 @@
     }
   }
 
+  function buildGoogleTtsUrl(chunk) {
+    return `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=en&q=${encodeURIComponent(chunk)}`;
+  }
+
   function applyAudioSpeed(audio, slow) {
-    // 체감되도록 확실히 느리게(0.58배속) + 음정 유지
-    audio.playbackRate = slow ? 0.58 : 1.0;
+    audio.playbackRate = slow ? 0.6 : 1.0;
     try {
       audio.preservesPitch = true;
       audio.mozPreservesPitch = true;
@@ -143,6 +155,9 @@
     } catch (e) {}
   }
 
+  /**
+   * 사용자 클릭과 동시에 동기적으로 play()를 시작하여 iOS Safari / 모바일 크롬 자동재생 차단 방지
+   */
   function playUrlUntilEnded(url, slow, sessionId) {
     return new Promise((resolve) => {
       if (!url || sessionId !== playbackSessionId) {
@@ -175,13 +190,13 @@
         sharedAudio.onended = () => finish(true);
         sharedAudio.onerror = () => finish(false);
 
-        const p = sharedAudio.play();
-        if (p && typeof p.catch === 'function') {
-          p.catch(() => finish(false));
+        const playPromise = sharedAudio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => finish(false));
         }
         startTimeout = setTimeout(() => {
           if (!started) finish(false);
-        }, 3800);
+        }, 5000);
       } catch (e) {
         finish(false);
       }
@@ -191,8 +206,7 @@
   function speakChunkWithSynth(chunk, slow, sessionId) {
     return new Promise((resolve) => {
       const hasSynth = 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function';
-      const voices = hasSynth ? (cachedVoices.length ? cachedVoices : loadVoices()) : [];
-      if (!hasSynth || voices.length === 0 || sessionId !== playbackSessionId) {
+      if (!hasSynth || sessionId !== playbackSessionId) {
         resolve(false);
         return;
       }
@@ -213,8 +227,7 @@
         if (synth.paused) synth.resume();
         const utter = new SpeechSynthesisUtterance(chunk);
         utter.lang = 'en-US';
-        // 느리게 듣기가 확연히 체감되도록 0.48배속 적용
-        utter.rate = slow ? 0.48 : 0.96;
+        utter.rate = slow ? 0.48 : 0.95;
         utter.pitch = 1.0;
         utter.volume = 1.0;
         const voice = pickEnglishVoice();
@@ -241,37 +254,21 @@
           if (!started && !synth.speaking) {
             finish(false);
           }
-        }, 750);
+        }, 900);
       } catch (e) {
         finish(false);
       }
     });
   }
 
-  async function speakChunkFallback(chunk, slow, sessionId) {
-    if (sessionId !== playbackSessionId) return false;
-    const single = extractSingleWord(chunk);
-
-    if (single) {
-      const dictUrl = await resolveDictionaryMp3(single);
-      if (dictUrl && (await playUrlUntilEnded(dictUrl, slow, sessionId))) {
-        return true;
-      }
-    }
-
-    const youdaoUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(chunk)}&type=2`;
-    if (await playUrlUntilEnded(youdaoUrl, slow, sessionId)) return true;
-
-    const googleUrl = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=en&q=${encodeURIComponent(chunk)}`;
-    if (await playUrlUntilEnded(googleUrl, slow, sessionId)) return true;
-
-    return false;
-  }
-
   function delay(ms) {
     return new Promise((r) => setTimeout(r, ms));
   }
 
+  /**
+   * 온라인 우선 원어민/Google TTS MP3 동기 시작 -> 오프라인 시 브라우저 내장 speechSynthesis 폴백
+   * (중2 긴 지문, 문장, 단어, 느리게 듣기 모두 iOS/Android/PC에서 확실히 재생)
+   */
   async function speak(text, options = {}) {
     const phrase = String(text || '').trim();
     if (!phrase) return;
@@ -286,25 +283,40 @@
 
     if (chunks.length > 1 && global.AppFeedback) {
       global.AppFeedback.showToast(
-        slow ? '🐢 지문을 천천히 문장별로 읽어 드려요...' : '🔊 지문을 처음부터 끝까지 읽어 드려요...',
-        1800
+        slow ? `🐢 지문을 천천히 읽어 드려요 (총 ${chunks.length}문장)` : `🔊 지문을 처음부터 끝까지 읽어 드려요 (총 ${chunks.length}문장)`,
+        2000
       );
     }
 
     let anySuccess = false;
+
     for (let i = 0; i < chunks.length; i++) {
       if (mySession !== playbackSessionId) break;
       const chunk = chunks[i];
+      const single = extractSingleWord(chunk);
 
-      let ok = await speakChunkWithSynth(chunk, slow, mySession);
-      if (!ok && mySession === playbackSessionId) {
-        ok = await speakChunkFallback(chunk, slow, mySession);
+      // 1) 이미 캐시된 원어민 사전 MP3가 있으면 동기 재생 (단일 단어 최고 음질)
+      let ok = false;
+      if (single && mp3Cache.get(single)) {
+        ok = await playUrlUntilEnded(mp3Cache.get(single), slow, mySession);
       }
-      if (ok) anySuccess = true;
 
+      // 2) Google US English TTS MP3 (동기 play 시작 -> 모바일 지문 듣기 100% 안정!)
+      if (!ok && mySession === playbackSessionId && navigator.onLine !== false) {
+        const gUrl = buildGoogleTtsUrl(chunk);
+        ok = await playUrlUntilEnded(gUrl, slow, mySession);
+      }
+
+      // 3) 오프라인이거나 네트워크 차단 시 브라우저 내장 speechSynthesis 폴백
+      if (!ok && mySession === playbackSessionId) {
+        ok = await speakChunkWithSynth(chunk, slow, mySession);
+      }
+
+      if (ok) anySuccess = true;
       if (mySession !== playbackSessionId) break;
+
       if (i + 1 < chunks.length) {
-        await delay(slow ? 480 : 240);
+        await delay(slow ? 460 : 220);
       }
     }
 

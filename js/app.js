@@ -107,9 +107,10 @@
 
       header.innerHTML = `
         <div class="header-row">
-          <button type="button" class="header-profile-btn" id="hdr-home-btn" title="로그아웃 / 다른 프로필">
+          <button type="button" class="header-profile-btn" id="hdr-home-btn" title="로그아웃 / 다른 계정 전환">
             ${global.AppCosmetics ? global.AppCosmetics.renderAvatarBadge(p, 'sm') : `<span class="header-avatar">${p.avatar}</span>`}
             <span>${esc(p.displayName)}</span>
+            <span style="font-size:10px; color:var(--text-muted);">▾</span>
           </button>
 
           <div class="header-stats">
@@ -165,10 +166,10 @@
 
       const items = [
         { id: 'map', icon: '🗺️', label: '학습 길' },
+        { id: 'training', icon: '🎯', label: '집중훈련' },
         { id: 'wrongnotes', icon: '📝', label: '오답노트', badge: pendingWrong },
         { id: 'customize', icon: '🎨', label: '꾸미기' },
-        { id: 'board', icon: gm.band === 'junior' ? '🌟' : '🏅', label: gm.band === 'junior' ? '스티커·배지' : '배지·응원' },
-        { id: 'home', icon: '🔐', label: '로그아웃' }
+        { id: 'board', icon: gm.band === 'junior' ? '🌟' : '🏅', label: gm.band === 'junior' ? '스티커·배지' : '배지·응원' }
       ];
 
       nav.innerHTML = items.map((it) => `
@@ -236,7 +237,9 @@
       main.classList.remove('no-nav');
       this.renderNav();
 
-      if (this.activeTab === 'customize') {
+      if (this.activeTab === 'training') {
+        global.TrainingView.render(main, this, this.activeProfileId);
+      } else if (this.activeTab === 'customize') {
         global.CustomizeView.render(main, this, this.activeProfileId);
       } else if (this.activeTab === 'board') {
         global.BoardView.render(main, this, this.activeProfileId);

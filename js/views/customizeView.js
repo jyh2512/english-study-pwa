@@ -28,7 +28,10 @@
               <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:5px;">
                 <span class="title-pill">${titleObj.preview} ${esc(titleObj.label)}</span>
               </div>
-              <div class="profile-name" style="font-size:21px;">${esc(p.displayName)}</div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <div class="profile-name" style="font-size:21px;">${esc(p.displayName)}</div>
+                <button type="button" class="icon-btn" id="studio-rename-btn" title="캐릭터 이름 바꾸기" style="width:28px; height:28px; font-size:13px;">✏️</button>
+              </div>
               <div class="profile-focus" style="margin-top:4px;">
                 🪙 보유 포인트 <strong>${p.points || 0} P</strong> · ⚡ ${p.totalXp} XP
               </div>
@@ -157,6 +160,33 @@
           draw();
         };
       });
+
+      const studioRenameBtn = container.querySelector('#studio-rename-btn');
+      if (studioRenameBtn) {
+        studioRenameBtn.onclick = () => {
+          global.AppFeedback.showModal(`
+            <div class="modal-emoji">✏️</div>
+            <h2 class="modal-title">내 캐릭터 이름 바꾸기</h2>
+            <p class="modal-desc">첫 화면과 응원 보드에 표시되는 나만의 캐릭터 이름이에요!</p>
+            <input type="text" class="text-input" id="st-rename-input" maxlength="12" value="${esc(p.displayName)}" placeholder="예: 피치, 코코, 로키" />
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="btn btn-outline" style="flex:1;" id="st-ren-cancel">취소</button>
+              <button type="button" class="btn btn-primary" style="flex:1;" id="st-ren-save">저장</button>
+            </div>
+          `, (root, close) => {
+            const inp = root.querySelector('#st-rename-input');
+            setTimeout(() => inp.focus(), 50);
+            root.querySelector('#st-ren-cancel').onclick = () => close();
+            root.querySelector('#st-ren-save').onclick = () => {
+              global.AppStorage.renameProfile(profileId, inp.value);
+              close();
+              app.refreshHeader();
+              global.AppFeedback.showToast('캐릭터 이름을 바꿨어요! ✨');
+              draw();
+            };
+          });
+        };
+      }
 
       if (activeCategory === 'photo') {
         const photoInput = container.querySelector('#studio-photo-input');

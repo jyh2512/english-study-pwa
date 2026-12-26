@@ -55,30 +55,48 @@
       `
       : '';
 
-    const familyRowsHtml = allProfiles.map((member) => {
+    const sortedProfiles = allProfiles.slice().sort((a, b) => {
+      const dp = global.AppStorage.getTodayPoints(b.id) - global.AppStorage.getTodayPoints(a.id);
+      if (dp !== 0) return dp;
+      return global.AppStorage.getTodayXp(b.id) - global.AppStorage.getTodayXp(a.id);
+    });
+
+    const familyRowsHtml = sortedProfiles.map((member, idx) => {
       const memberTodayXp = global.AppStorage.getTodayXp(member.id);
+      const memberTodayPts = global.AppStorage.getTodayPoints(member.id);
+      const pct = Math.min(100, Math.round((memberTodayXp / member.dailyGoalXp) * 100));
       const isMe = member.id === profileId;
       const cos = global.AppCosmetics;
       const titleObj = cos ? cos.getTitleObj(member) : null;
       const avatarHtml = cos ? cos.renderAvatarBadge(member, 'sm') : `<span style="font-size:26px;">${member.avatar}</span>`;
+      const medal = memberTodayPts > 0 && idx === 0 ? '🥇' : memberTodayPts > 0 && idx === 1 ? '🥈' : memberTodayPts > 0 && idx === 2 ? '🥉' : '🌱';
       return `
-        <div class="family-cheer-row">
-          <div style="display:flex; align-items:center; gap:10px;">
-            ${avatarHtml}
-            <div>
-              <div style="font-size:14px; font-weight:800; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                <span>${esc(member.displayName)}</span>
-                ${titleObj ? `<span class="title-pill" style="font-size:10.5px; padding:2px 7px;">${titleObj.preview} ${esc(titleObj.label)}</span>` : ''}
-                ${isMe ? '<span style="font-size:11px; color:var(--accent-dark);">(나)</span>' : ''}
-              </div>
-              <div style="font-size:12px; color:var(--text-sub);">
-                🔥 ${member.streak}일 · 오늘 ${memberTodayXp}XP · 🪙 ${member.points || 0}P
+        <div class="family-cheer-row" style="flex-direction:column; align-items:stretch; gap:8px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+            <div style="display:flex; align-items:center; gap:9px;">
+              <span style="font-size:16px;">${medal}</span>
+              ${avatarHtml}
+              <div>
+                <div style="font-size:14px; font-weight:800; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                  <span>${esc(member.displayName)}</span>
+                  ${titleObj ? `<span class="title-pill" style="font-size:10.5px; padding:2px 7px;">${titleObj.preview} ${esc(titleObj.label)}</span>` : ''}
+                  ${isMe ? '<span style="font-size:11px; color:var(--accent-dark);">(나)</span>' : ''}
+                </div>
+                <div style="font-size:12px; color:var(--text-sub);">
+                  오늘 <strong style="color:#A66A08;">🪙 +${memberTodayPts} P</strong> · ${memberTodayXp}/${member.dailyGoalXp} XP · 🔥 ${member.streak}일
+                </div>
               </div>
             </div>
+            <button type="button" class="btn btn-soft btn-sm cheer-btn" data-target="${member.id}">
+              👏 ${member.cheersReceived || 0}
+            </button>
           </div>
-          <button type="button" class="btn btn-soft btn-sm cheer-btn" data-target="${member.id}">
-            👏 ${member.cheersReceived || 0}
-          </button>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <div class="progress-track" style="height:7px; flex:1;">
+              <div class="progress-fill" style="width:${pct}%"></div>
+            </div>
+            <span style="font-size:11px; font-weight:800; color:var(--text-sub);">${pct >= 100 ? '🏅 목표 달성!' : `${pct}%`}</span>
+          </div>
         </div>
       `;
     }).join('');

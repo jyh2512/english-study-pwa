@@ -43,6 +43,7 @@
 
       const cardsHtml = profiles.map((p) => {
         const todayXp = global.AppStorage.getTodayXp(p.id);
+        const todayPts = global.AppStorage.getTodayPoints(p.id);
         const xpPct = Math.min(100, Math.round((todayXp / p.dailyGoalXp) * 100));
         const hasPin = Boolean(p.pin);
         const gm = cur.getGradeMeta(p.grade);
@@ -57,28 +58,28 @@
               ${avatarHtml}
               <div class="profile-meta">
                 <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:4px;">
-                  <span class="profile-grade-tag" style="margin-bottom:0;">${esc(gm.label)}</span>
                   ${titleObj ? `<span class="title-pill">${titleObj.preview} ${esc(titleObj.label)}</span>` : ''}
+                  <span class="profile-grade-tag" style="margin-bottom:0;">${esc(gm.label)}</span>
                   <span class="login-status-pill ${hasPin ? 'set' : ''}">${hasPin ? '🔒 로그인' : '✨ 첫 설정'}</span>
                 </div>
                 <div class="profile-name-row">
                   <h2 class="profile-name">${esc(p.displayName)}</h2>
-                  <button type="button" class="icon-btn rename-btn" data-rename="${p.id}" title="이름 바꾸기">✏️</button>
+                  <button type="button" class="icon-btn rename-btn" data-rename="${p.id}" title="캐릭터 이름 바꾸기">✏️</button>
                 </div>
-                <p class="profile-focus">📚 ${esc(tb.short)} · 하루 목표 ${p.dailyGoalXp} XP</p>
+                <p class="profile-focus">📚 ${esc(tb.short)} · 오늘 모은 포인트 <strong>🪙 +${todayPts} P</strong></p>
               </div>
             </div>
 
             <div class="profile-metrics">
-              <span class="metric-chip">🔥 ${p.streak}일</span>
-              <span class="metric-chip">🪙 ${p.points || 0} P</span>
+              <span class="metric-chip">🔥 ${p.streak}일 연속</span>
+              <span class="metric-chip">🪙 보유 ${p.points || 0} P</span>
               <span class="metric-chip">🗺️ ${p.completedStages.length}/6단계</span>
             </div>
 
             <div class="profile-progress-wrap">
               <div class="profile-progress-label">
-                <span>오늘의 목표 XP</span>
-                <span>${todayXp} / ${p.dailyGoalXp} XP ${todayXp >= p.dailyGoalXp ? '🏅' : ''}</span>
+                <span>오늘의 학습 진도 (${xpPct}%)</span>
+                <span>${todayXp} / ${p.dailyGoalXp} XP ${todayXp >= p.dailyGoalXp ? '🏅 목표 달성!' : ''}</span>
               </div>
               <div class="progress-track">
                 <div class="progress-fill" style="width:${xpPct}%"></div>
@@ -88,11 +89,54 @@
         `;
       }).join('');
 
+      const rankedToday = profiles.slice().sort((a, b) => {
+        const dp = global.AppStorage.getTodayPoints(b.id) - global.AppStorage.getTodayPoints(a.id);
+        if (dp !== 0) return dp;
+        return global.AppStorage.getTodayXp(b.id) - global.AppStorage.getTodayXp(a.id);
+      });
+
+      const todayBoardHtml = `
+        <section class="card" style="margin-top:16px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+            <div>
+              <h3 class="section-title" style="font-size:15.5px; margin-bottom:2px;">🔥 오늘의 함께 공부 진도 보드</h3>
+              <p class="section-sub">서로 오늘 쌓은 포인트와 목표 진도를 보며 응원해요!</p>
+            </div>
+          </div>
+          <div class="family-cheer-list">
+            ${rankedToday.map((m, idx) => {
+              const tXp = global.AppStorage.getTodayXp(m.id);
+              const tPts = global.AppStorage.getTodayPoints(m.id);
+              const pct = Math.min(100, Math.round((tXp / m.dailyGoalXp) * 100));
+              const medal = tPts > 0 && idx === 0 ? '🥇' : tPts > 0 && idx === 1 ? '🥈' : tPts > 0 && idx === 2 ? '🥉' : '🌱';
+              return `
+                <div class="family-cheer-row" style="flex-direction:column; align-items:stretch; gap:8px;">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <div style="display:flex; align-items:center; gap:9px;">
+                      <span style="font-size:16px;">${medal}</span>
+                      ${cos.renderAvatarBadge(m, 'sm')}
+                      <div>
+                        <div style="font-size:14px; font-weight:900;">${esc(m.displayName)} <span style="font-size:11px; color:var(--text-sub); font-weight:700;">(${esc(cur.getGradeMeta(m.grade).short)})</span></div>
+                        <div style="font-size:11.5px; color:var(--text-sub);">오늘 <strong>🪙 +${tPts} P</strong> · ${tXp}/${m.dailyGoalXp} XP (${pct}%)</div>
+                      </div>
+                    </div>
+                    <span class="metric-chip" style="font-size:11px;">${pct >= 100 ? '🏅 완료!' : `${pct}%`}</span>
+                  </div>
+                  <div class="progress-track" style="height:7px;">
+                    <div class="progress-fill" style="width:${pct}%"></div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+      `;
+
       container.innerHTML = `
         <section class="home-hero">
           <div class="home-badge">🏫 초3~중3 · 학교 교과서 맞춤 영어 앱</div>
           <h1 class="home-title">우리집 영어놀이터</h1>
-          <p class="home-desc">내 계정을 눌러 로그인하거나 새 학생 계정을 만들어 시작해요!</p>
+          <p class="home-desc">내 캐릭터를 눌러 로그인하거나 새 학생 계정을 만들어 시작해요!</p>
         </section>
 
         <div class="profile-list">
@@ -104,6 +148,8 @@
             ➕ 새 학생 계정 만들기 (초3~중3 · 내 사진 캐릭터화)
           </button>
         </div>
+
+        ${todayBoardHtml}
 
         <div class="home-footer-note">
           <span>💾 한 번 로그인하면 다음부터 자동으로 바로 들어가요.</span>
@@ -379,8 +425,8 @@
           <h2 class="section-title" style="font-size:19px;">✨ 새 학생 계정 만들기</h2>
           <p class="section-sub">우리 아이 친구들도 자기 학년과 교과서에 맞춰 바로 공부할 수 있어요!</p>
 
-          <label class="field-label" for="su-name">1. 이름 또는 닉네임</label>
-          <input type="text" id="su-name" class="text-input" maxlength="12" value="${esc(signupState.displayName)}" placeholder="예: 서준, 하은, 지민" style="margin-bottom:4px;" />
+          <label class="field-label" for="su-name">1. 내 캐릭터 이름 (첫 화면에 표시돼요!)</label>
+          <input type="text" id="su-name" class="text-input" maxlength="12" value="${esc(signupState.displayName)}" placeholder="예: 피치, 코코, 로키, 별이" style="margin-bottom:4px;" />
 
           <span class="field-label">2. 영어 학습 단계 (초3 ~ 중3)</span>
           <div class="chip-grid">
