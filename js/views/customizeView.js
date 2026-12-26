@@ -33,7 +33,7 @@
                 <button type="button" class="icon-btn" id="studio-rename-btn" title="캐릭터 이름 바꾸기" style="width:28px; height:28px; font-size:13px;">✏️</button>
               </div>
               <div class="profile-focus" style="margin-top:4px;">
-                🪙 보유 포인트 <strong>${p.points || 0} P</strong> · ⚡ ${p.totalXp} XP
+                🪙 보유 포인트 <strong>${(p.points || 0).toLocaleString()} P</strong> · ⚡ ${p.totalXp} XP
               </div>
             </div>
           </div>
@@ -116,17 +116,23 @@
                 previewEl = `<span class="cosmetic-preview">${item.emoji || '🚫'}</span>`;
               }
 
+              const tier = cos.getTierMeta(item);
+              const myPts = p.points || 0;
+              const savePct = item.price > 0 ? Math.min(100, Math.round((myPts / item.price) * 100)) : 100;
               const statusLabel = owned
                 ? (equipped ? '장착 중 ✨' : '보유 중 · 터치 장착')
-                : `<span style="color:#A66A08; font-weight:900;">🪙 ${item.price} P 구매</span>`;
+                : `
+                  <span style="color:#A66A08; font-weight:900;">🪙 ${item.price.toLocaleString()} P</span>
+                  <div class="mini-save-track"><div class="mini-save-fill" style="width:${savePct}%"></div></div>
+                `;
 
               return `
                 <button
                   type="button"
-                  class="cosmetic-item ${equipped ? 'equipped' : ''} ${owned ? '' : 'locked'}"
+                  class="cosmetic-item ${equipped ? 'equipped' : ''} ${owned ? '' : 'locked'} ${tier ? tier.cls : ''}"
                   data-item-id="${item.id}"
                 >
-                  ${equipped ? `<span class="cosmetic-badge-eq">ON</span>` : ''}
+                  ${equipped ? `<span class="cosmetic-badge-eq">ON</span>` : (tier ? `<span class="cosmetic-tier-pill ${tier.cls}">${tier.text}</span>` : '')}
                   ${previewEl}
                   <div class="cosmetic-name">${esc(item.label)}</div>
                   <div class="cosmetic-unlock">${statusLabel}</div>
@@ -246,18 +252,19 @@
           if (!item) return;
 
           if (!cos.isOwned(p, item)) {
-            if ((p.points || 0) < item.price) {
+            const need = item.price - (p.points || 0);
+            if (need > 0) {
               if (global.AppSound) global.AppSound.wrong();
-              global.AppFeedback.showToast(`🪙 ${item.price - (p.points || 0)} P가 더 필요해요! 학습하고 포인트를 모아 볼까요?`, 2400);
+              global.AppFeedback.showToast(`🪙 ${need.toLocaleString()} P가 더 필요해요! 매일 꾸준히 공부해서 모아 봐요 💪`, 2600);
               return;
             }
             global.AppFeedback.showModal(`
               <div class="modal-emoji">${item.emoji || item.preview || '✨'}</div>
               <h2 class="modal-title">"${esc(item.label)}" 구매할까요?</h2>
-              <p class="modal-desc">보유 포인트 <strong>🪙 ${p.points} P</strong> 중 <strong>${item.price} P</strong>를 사용해 바로 장착할 수 있어요!</p>
+              <p class="modal-desc">열심히 모은 <strong>🪙 ${(p.points || 0).toLocaleString()} P</strong> 중 <strong>${item.price.toLocaleString()} P</strong>를 사용해 바로 장착할 수 있어요!</p>
               <div style="display:flex; gap:8px;">
-                <button type="button" class="btn btn-outline" style="flex:1;" id="buy-cancel">다음에</button>
-                <button type="button" class="btn btn-primary" style="flex:1;" id="buy-confirm">🪙 ${item.price} P 구매</button>
+                <button type="button" class="btn btn-outline" style="flex:1;" id="buy-cancel">더 모을래요</button>
+                <button type="button" class="btn btn-primary" style="flex:1;" id="buy-confirm">🪙 ${item.price.toLocaleString()} P 구매</button>
               </div>
             `, (root, close) => {
               root.querySelector('#buy-cancel').onclick = () => close();
@@ -266,8 +273,8 @@
                 close();
                 if (res.ok) {
                   equipItem(item);
-                  global.AppFeedback.burstConfetti(18);
-                  global.AppFeedback.showToast(`🎉 "${item.label}" 구매 & 장착 완료! (남은 포인트: ${res.pointsLeft} P)`);
+                  global.AppFeedback.burstConfetti(28);
+                  global.AppFeedback.showToast(`🎉 "${item.label}" 구매 & 장착 완료! (남은 포인트: ${res.pointsLeft.toLocaleString()} P)`);
                 }
               };
             });
