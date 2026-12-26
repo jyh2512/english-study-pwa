@@ -1,0 +1,84 @@
+:root {
+  /* Warm Neutral Base */
+  --bg-page: #FAF8F5;
+  --bg-card: #FFFFFF;
+  --bg-soft: #F3EFE9;
+  --border-soft: #EAE3D9;
+  --text-main: #2F2A26;
+  --text-sub: #6F665E;
+  --text-muted: #9C9289;
+
+  /* Default / Home Accent */
+  --accent: #E28567;
+  --accent-dark: #C8694B;
+  --accent-soft: #FFF1EA;
+  --accent-ring: rgba(226, 133, 103, 0.22);
+  --accent-shadow: #C8694B;
+
+  /* Semantic Warm Feedback Colors */
+  --success: #399E68;
+  --success-dark: #2B7E52;
+  --success-bg: #EBF9F1;
+  --success-border: #B9E6CC;
+
+  --danger: #DC6358;
+  --danger-dark: #BA4B41;
+  --danger-bg: #FEF1EF;
+  --danger-border: #F6C5C0;
+
+  --gold: #E8A12F;
+  --gold-bg: #FFF7E4;
+  --gold-border: #F5DDA5;
+
+  --freeze: #4D99C9;
+  --freeze-bg: #ECF6FC;
+
+  --heart: #E46778;
+  --heart-bg: #FDEFF2;
+
+  /* Shadows & Radii */
+  --radius-xl: 24px;
+  --radius-lg: 20px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+  --shadow-card: 0 6px 20px rgba(47, 42, 38, 0.055);
+  --shadow-soft: 0 3px 10px rgba(47, 42, 38, 0.045);
+
+  --font-sans: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* 초3 (여아): 따뜻한 살구·코랄 파스텔 */
+body[data-grade="g3"] {
+  --bg-page: #FFF9F5;
+  --bg-soft: #FCEFE8;
+  --border-soft: #F4DFD4;
+  --accent: #E8836B;
+  --accent-dark: #CB6750;
+  --accent-soft: #FFF0E9;
+  --accent-ring: rgba(232, 131, 107, 0.24);
+  --accent-shadow: #C7654E;
+}
+
+/* 초5 (여아): 차분한 세이지 민트 파스텔 */
+body[data-grade="g5"] {
+  --bg-page: #F4F9F7;
+  --bg-soft: #E6F2EE;
+  --border-soft: #D3E6DF;
+  --accent: #4D9A84;
+  --accent-dark: #387B68;
+  --accent-soft: #E9F6F1;
+  --accent-ring: rgba(77, 154, 132, 0.22);
+  --accent-shadow: #387B68;
+}
+
+/* 중2 (남아): 깔끔한 스틸 블루 슬레이트 */
+body[data-grade="g8"] {
+  --bg-page: #F3F6FA;
+  --bg-soft: #E6EEF6;
+  --border-soft: #D3DFEC;
+  --accent: #4A74A8;
+  --accent-dark: #375A86;
+  --accent-soft: #E9F1FA;
+  --accent-ring: rgba(74, 116, 168, 0.22);
+  --accent-shadow: #375A86;
+}

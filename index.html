@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#FAF8F5" id="meta-theme-color" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="우리집 영어놀이터" />
+  <title>우리집 영어놀이터 · 초3 · 초5 · 중2</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon-192.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.svg" />
+  <link rel="stylesheet" href="./css/theme.css" />
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body data-grade="home">
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header id="app-header" class="app-header hidden"></header>
+
+    <!-- Main Content -->
+    <main id="app-main" class="app-main" role="main"></main>
+
+    <!-- Bottom Navigation -->
+    <nav id="app-nav" class="app-nav hidden" aria-label="주요 메뉴"></nav>
+
+    <!-- Bottom Slide-Up Feedback Banner -->
+    <div id="feedback-overlay" class="feedback-banner hidden" aria-live="polite"></div>
+
+    <!-- Floating Combo Celebration -->
+    <div id="combo-toast" class="combo-toast hidden" aria-live="polite"></div>
+
+    <!-- General Toast -->
+    <div id="app-toast" class="app-toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Modal Root -->
+    <div id="modal-root" class="modal-root hidden" role="dialog" aria-modal="true"></div>
+
+    <!-- Confetti Container -->
+    <div id="confetti-layer" class="confetti-layer" aria-hidden="true"></div>
+  </div>
+
+  <!-- Core Utilities -->
+  <script defer src="./js/storage.js"></script>
+  <script defer src="./js/speech.js"></script>
+  <script defer src="./js/sound.js"></script>
+
+  <!-- Data -->
+  <script defer src="./js/data/badges.js"></script>
+  <script defer src="./js/data/grade3.js"></script>
+  <script defer src="./js/data/grade5.js"></script>
+  <script defer src="./js/data/grade8.js"></script>
+
+  <!-- Shared UI Components -->
+  <script defer src="./js/components/feedback.js"></script>
+
+  <!-- Views -->
+  <script defer src="./js/views/profileSelect.js"></script>
+  <script defer src="./js/views/pathMap.js"></script>
+  <script defer src="./js/views/boardView.js"></script>
+  <script defer src="./js/views/grade3View.js"></script>
+  <script defer src="./js/views/grade5View.js"></script>
+  <script defer src="./js/views/grade8View.js"></script>
+
+  <!-- App Controller -->
+  <script defer src="./js/app.js"></script>
+</body>
+</html>
