@@ -1472,3 +1472,118 @@ button {
 .text-input:focus {
   border-color: var(--accent);
 }
+
+/* Personal PIN Login Screen */
+.login-panel {
+  margin-top: 14px;
+  background: #FFFFFF;
+  border-radius: var(--radius-xl);
+  padding: 20px 18px;
+  border: 2px solid var(--border-soft);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+}
+
+.pin-dots {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin: 14px 0 10px;
+}
+
+.pin-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--border-soft);
+  background: var(--bg-soft);
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.pin-dot.filled {
+  background: var(--accent);
+  border-color: var(--accent);
+  transform: scale(1.1);
+}
+
+.pin-dot.error {
+  background: var(--danger);
+  border-color: var(--danger);
+  animation: gentleShake 0.35s ease;
+}
+
+.pin-error-msg {
+  min-height: 20px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--danger-dark);
+  margin-bottom: 8px;
+}
+
+.pin-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  max-width: 280px;
+  margin: 8px auto 14px;
+}
+
+.pin-key {
+  height: 54px;
+  border-radius: 16px;
+  background: var(--bg-soft);
+  border: 1.5px solid var(--border-soft);
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 0 var(--border-soft);
+}
+
+.pin-key:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.pin-key.action {
+  font-size: 14px;
+  color: var(--text-sub);
+  background: #FFFFFF;
+}
+
+.auto-login-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  cursor: pointer;
+  margin: 4px 0 10px;
+}
+
+.auto-login-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.login-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+  color: var(--text-sub);
+}
+
+.login-status-pill.set {
+  background: var(--success-bg);
+  color: var(--success-dark);
+}
+

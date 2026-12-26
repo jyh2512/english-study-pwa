@@ -1,4 +1,4 @@
-const CACHE_NAME = 'family-english-pwa-v1';
+const CACHE_NAME = 'family-english-pwa-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -46,16 +46,20 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const reqUrl = new URL(event.request.url);
+  // 외부 API(영어 발음 MP3 등)는 SW 캐시를 건너뛰어 바로 네트워크 사용
+  if (reqUrl.origin !== self.location.origin) return;
+
+  // 네트워크 우선 + 오프라인 시 캐시 폴백 (업데이트 즉시 반영)
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request)
-        .then((res) => {
+    fetch(event.request)
+      .then((res) => {
+        if (res && res.ok) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-          return res;
-        })
-        .catch(() => caches.match('./index.html'));
-    })
+        }
+        return res;
+      })
+      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html')))
   );
 });

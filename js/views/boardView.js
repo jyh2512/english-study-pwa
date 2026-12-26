@@ -117,6 +117,17 @@
         <p class="section-sub">경쟁이 아니라 서로 박수 쳐 주는 따뜻한 공간이에요! 버튼을 눌러 응원해 주세요.</p>
         <div class="family-cheer-list">${familyRowsHtml}</div>
       </div>
+
+      <div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+        <div>
+          <div style="font-size:14px; font-weight:800;">🔐 내 계정 관리 (${esc(p.displayName)})</div>
+          <div style="font-size:12px; color:var(--text-sub);">비밀번호를 바꾸거나 로그아웃할 수 있어요</div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn btn-outline btn-sm" id="btn-change-pin">비밀번호 변경</button>
+          <button type="button" class="btn btn-soft btn-sm" id="btn-board-logout">로그아웃</button>
+        </div>
+      </div>
     `;
 
     container.querySelectorAll('.cheer-btn').forEach((btn) => {
@@ -129,6 +140,41 @@
         global.AppFeedback.showToast(`${target.displayName}에게 따뜻한 응원을 보냈어요! 💛`);
       };
     });
+
+    const changePinBtn = container.querySelector('#btn-change-pin');
+    if (changePinBtn) {
+      changePinBtn.onclick = () => {
+        global.AppFeedback.showModal(`
+          <div class="modal-emoji">🔒</div>
+          <h2 class="modal-title">${esc(p.displayName)} 비밀번호 변경</h2>
+          <p class="modal-desc">새로 사용할 4자리 숫자 비밀번호를 입력해 주세요.</p>
+          <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" class="text-input" id="new-pin-input" placeholder="숫자 4자리 (예: 1234)" style="text-align:center; letter-spacing:6px; font-size:20px;" />
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-outline" style="flex:1;" id="pin-ch-cancel">취소</button>
+            <button type="button" class="btn btn-primary" style="flex:1;" id="pin-ch-save">저장</button>
+          </div>
+        `, (root, close) => {
+          const inp = root.querySelector('#new-pin-input');
+          setTimeout(() => inp.focus(), 50);
+          root.querySelector('#pin-ch-cancel').onclick = () => close();
+          root.querySelector('#pin-ch-save').onclick = () => {
+            const val = (inp.value || '').trim();
+            if (!/^\d{4}$/.test(val)) {
+              global.AppFeedback.showToast('숫자 4자리를 정확히 입력해 주세요!');
+              return;
+            }
+            global.AppStorage.setProfilePin(profileId, val);
+            close();
+            global.AppFeedback.showToast('새 비밀번호로 변경했어요! 🔒');
+          };
+        });
+      };
+    }
+
+    const logoutBtn = container.querySelector('#btn-board-logout');
+    if (logoutBtn) {
+      logoutBtn.onclick = () => app.logout();
+    }
   }
 
   global.BoardView = { render };

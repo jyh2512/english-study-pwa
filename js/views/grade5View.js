@@ -31,6 +31,7 @@
 
     function draw() {
       const card = queue[cursor];
+      global.AppSpeech.prefetchWord(card.word);
       let flipped = false;
       const pct = Math.min(100, Math.round((cursor / queue.length) * 100));
 

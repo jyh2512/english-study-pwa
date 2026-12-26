@@ -54,7 +54,8 @@
       masteredWords: [],    // 초5 '알아요' 단어
       wrongNotes: [],       // 중2 오답노트 [{ id, category, question, choices, answerIndex, explanation, wrongCount, resolved, lastWrongAt }]
       cheersReceived: 0,
-      lastVisitDate: null
+      lastVisitDate: null,
+      pin: null             // 개인 4자리 로그인 비밀번호
     };
   }
 
@@ -63,6 +64,7 @@
       version: 2,
       soundEnabled: true,
       activeProfileId: null,
+      autoLoginProfileId: null,
       profiles: {
         g3: createDefaultProfile('g3', {
           gradeLabel: '초등 3학년',
@@ -139,6 +141,44 @@
   function setSoundEnabled(enabled) {
     state.soundEnabled = Boolean(enabled);
     saveState(state);
+  }
+
+  function setProfilePin(profileId, pin) {
+    const p = getProfile(profileId);
+    if (!p) return;
+    p.pin = String(pin || '').trim();
+    saveState(state);
+  }
+
+  function verifyProfilePin(profileId, pin) {
+    const p = getProfile(profileId);
+    if (!p || !p.pin) return false;
+    return p.pin === String(pin || '').trim();
+  }
+
+  function resetProfilePin(profileId) {
+    const p = getProfile(profileId);
+    if (!p) return;
+    p.pin = null;
+    if (state.autoLoginProfileId === profileId) {
+      state.autoLoginProfileId = null;
+    }
+    saveState(state);
+  }
+
+  function setAutoLogin(profileId) {
+    state.autoLoginProfileId = profileId || null;
+    saveState(state);
+  }
+
+  function clearAutoLogin() {
+    state.autoLoginProfileId = null;
+    saveState(state);
+  }
+
+  function getAutoLoginProfileId() {
+    const id = state.autoLoginProfileId;
+    return id && state.profiles[id] ? id : null;
   }
 
   function renameProfile(profileId, newName) {
@@ -429,6 +469,12 @@
     getProfile,
     getTodayXp,
     setSoundEnabled,
+    setProfilePin,
+    verifyProfilePin,
+    resetProfilePin,
+    setAutoLogin,
+    clearAutoLogin,
+    getAutoLoginProfileId,
     renameProfile,
     checkStreakOnVisit,
     addXp,

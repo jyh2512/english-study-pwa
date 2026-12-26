@@ -27,6 +27,7 @@
 
     function draw() {
       const item = items[index];
+      global.AppSpeech.prefetchWord(item.word);
       const pct = Math.round(((index + 1) / items.length) * 100);
       container.innerHTML = `
         <div class="session-top">

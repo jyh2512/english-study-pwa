@@ -13,7 +13,12 @@
 
     init() {
       this.registerServiceWorker();
-      this.render();
+      const savedProfileId = global.AppStorage.getAutoLoginProfileId();
+      if (savedProfileId) {
+        this.selectProfile(savedProfileId, { isAuto: true });
+      } else {
+        this.render();
+      }
     },
 
     registerServiceWorker() {
@@ -28,7 +33,7 @@
       if (meta) meta.setAttribute('content', THEME_COLORS[gradeKey] || THEME_COLORS.home);
     },
 
-    selectProfile(profileId) {
+    selectProfile(profileId, options = {}) {
       this.activeProfileId = profileId;
       this.activeTab = 'map';
       this.activeStageId = null;
@@ -40,16 +45,25 @@
           `❄️ 어제는 쉬었지만 무료 휴식권 ${streakCheck.usedFreezes}개로 연속 학습일을 지켜냈어요!`,
           3400
         );
+      } else if (options.isAuto) {
+        const p = global.AppStorage.getProfile(profileId);
+        global.AppFeedback.showToast(`${p.avatar} ${p.displayName} 자동 로그인 되었어요!`, 2000);
       }
     },
 
-    goHome() {
+    logout() {
       if (global.Grade8View) global.Grade8View.clearQuizTimer();
       global.AppSpeech.stop();
       global.AppFeedback.hideBanner();
+      global.AppStorage.clearAutoLogin();
       this.activeProfileId = null;
       this.activeStageId = null;
       this.render();
+      global.AppFeedback.showToast('로그아웃했어요. 다른 프로필로 로그인할 수 있어요!', 2000);
+    },
+
+    goHome() {
+      this.logout();
     },
 
     setTab(tab) {
@@ -92,10 +106,10 @@
 
       header.innerHTML = `
         <div class="header-row">
-          <button type="button" class="header-profile-btn" id="hdr-home-btn" title="프로필 전환">
+          <button type="button" class="header-profile-btn" id="hdr-home-btn" title="로그아웃 / 다른 프로필">
             <span class="header-avatar">${p.avatar}</span>
             <span>${esc(p.displayName)}</span>
-            <span style="font-size:11px; color:var(--text-muted);">▾</span>
+            <span style="font-size:11px; color:var(--text-muted);">로그아웃</span>
           </button>
 
           <div class="header-stats">
@@ -157,7 +171,7 @@
         label: this.activeProfileId === 'g3' ? '스티커·배지' : '배지·응원'
       });
 
-      items.push({ id: 'home', icon: '🏡', label: '프로필' });
+      items.push({ id: 'home', icon: '🔐', label: '로그아웃' });
 
       nav.innerHTML = items.map((it) => `
         <button type="button" class="nav-item ${this.activeTab === it.id ? 'active' : ''}" data-tab="${it.id}">
