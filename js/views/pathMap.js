@@ -78,8 +78,8 @@
     const participants = global.AppStorage.getTodayParticipants();
 
     const liveBadge = global.AppCloudSync && global.AppCloudSync.isConnected()
-      ? `<span style="font-size:10.5px; font-weight:800; color:var(--success-dark); background:var(--success-bg); padding:2px 7px; border-radius:999px;">🟢 실시간</span>`
-      : '';
+      ? `<span style="font-size:10.5px; font-weight:800; color:var(--success-dark); background:var(--success-bg); padding:2px 7px; border-radius:999px;">🟢 실시간 v10</span>`
+      : `<span style="font-size:10.5px; font-weight:800; color:var(--text-sub); background:var(--bg-soft); padding:2px 7px; border-radius:999px;">⏳ 연결 중 v10</span>`;
 
     const peerStripHtml = `
       <section class="card" style="margin-bottom:14px; padding:14px 16px;">

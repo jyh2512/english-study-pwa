@@ -131,7 +131,9 @@
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px;">
           <h3 class="section-title" style="margin:0; display:flex; align-items:center; gap:6px;">
             <span>💛 우리 함께 응원 보드</span>
-            ${global.AppCloudSync && global.AppCloudSync.isConnected() ? `<span style="font-size:10.5px; font-weight:800; color:var(--success-dark); background:var(--success-bg); padding:2px 7px; border-radius:999px;">🟢 실시간</span>` : ''}
+            ${global.AppCloudSync && global.AppCloudSync.isConnected()
+              ? `<span style="font-size:10.5px; font-weight:800; color:var(--success-dark); background:var(--success-bg); padding:2px 7px; border-radius:999px;">🟢 실시간 v10</span>`
+              : `<span style="font-size:10.5px; font-weight:800; color:var(--text-sub); background:var(--bg-soft); padding:2px 7px; border-radius:999px;">⏳ 연결 중 v10</span>`}
           </h3>
           <button type="button" class="btn btn-outline btn-sm" id="btn-board-share">🔄 새로고침</button>
         </div>

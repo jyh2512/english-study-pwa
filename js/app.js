@@ -97,7 +97,15 @@
 
     registerServiceWorker() {
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        let refreshing = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (refreshing) return;
+          refreshing = true;
+          window.location.reload();
+        });
+        navigator.serviceWorker.register('./sw.js?v=10').then((reg) => {
+          if (reg && typeof reg.update === 'function') reg.update();
+        }).catch(() => {});
       }
     },
 
@@ -113,6 +121,11 @@
       this.activeTab = 'map';
       this.activeStageId = null;
       const streakCheck = global.AppStorage.checkStreakOnVisit(profileId);
+      if (global.AppCloudSync) {
+        const p = global.AppStorage.getProfile(profileId);
+        if (p) global.AppCloudSync.upsertProfileNow(p);
+        global.AppCloudSync.fetchAllLearners();
+      }
       this.render();
 
       if (streakCheck.streakProtected) {
