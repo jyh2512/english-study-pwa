@@ -74,6 +74,8 @@
       const p = myProfile;
       const gm = cur.getGradeMeta(p.grade);
       const tb = cur.getTextbookMeta(p.textbook);
+      const course = cur.getCourseForProfile(p);
+      const daily = global.AppStorage.syncDailyProgress(p.id, course);
       const todayXp = global.AppStorage.getTodayXp(p.id);
       const todayPts = global.AppStorage.getTodayPoints(p.id);
       const xpPct = Math.min(100, Math.round((todayXp / p.dailyGoalXp) * 100));
@@ -108,9 +110,10 @@
           <p class="profile-focus" style="margin:0 0 14px;">📚 ${esc(tb.short)} · 오늘 모은 포인트 <strong>🪙 +${todayPts} P</strong></p>
 
           <div class="profile-metrics" style="justify-content:center; margin-top:0; margin-bottom:14px;">
+            <span class="metric-chip">📅 Day ${daily ? daily.dayNumber : 1}</span>
             <span class="metric-chip">🔥 ${p.streak}일 연속</span>
             <span class="metric-chip">🪙 보유 ${p.points || 0} P</span>
-            <span class="metric-chip">🗺️ ${p.completedStages.length}/6단계</span>
+            <span class="metric-chip">🗺️ ${p.completedStages.length}/${course.stages.length}단계</span>
           </div>
 
           <div class="profile-progress-wrap" style="text-align:left; margin-bottom:16px;">

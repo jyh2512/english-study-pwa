@@ -2,15 +2,33 @@
   function render(container, app, profileId) {
     const p = global.AppStorage.getProfile(profileId);
     const course = global.AppCurriculum.getCourseForProfile(p);
+    const daily = global.AppStorage.syncDailyProgress(profileId, course);
     const esc = global.AppFeedback.escapeHtml;
+    const todayStr = global.AppStorage.getTodayStr();
+    const todayDateLabel = global.AppStorage.formatKstDateLabel(todayStr);
+    const timeToMidnight = global.AppStorage.formatTimeUntilKstMidnight();
     const todayXp = global.AppStorage.getTodayXp(profileId);
     const goalPct = Math.min(100, Math.round((todayXp / p.dailyGoalXp) * 100));
     const goalDone = todayXp >= p.dailyGoalXp;
 
     const completedSet = new Set(p.completedStages);
+    const todayStageIdx = daily && !daily.isDailyMaster
+      ? course.stages.findIndex((s) => s.id === daily.stageId)
+      : -1;
+    const todayStageObj = todayStageIdx >= 0
+      ? course.stages[todayStageIdx]
+      : (daily && daily.isDailyMaster
+        ? global.AppCurriculum.getDailyMasterStage(p, todayStr, daily.dayNumber)
+        : null);
+
     let nextOpenIndex = course.stages.findIndex((s) => !completedSet.has(s.id));
     if (nextOpenIndex === -1) nextOpenIndex = course.stages.length - 1;
+    const maxUnlockedIdx = Math.max(nextOpenIndex, todayStageIdx);
     const allStagesDone = course.stages.every((s) => completedSet.has(s.id));
+
+    // 오늘 진도 완료 후 미리 해볼 수 있는 다음 미완료 단계
+    const nextPreviewStage = course.stages.find((s, idx) => !completedSet.has(s.id) && idx !== todayStageIdx) || null;
+    const isTodayMissionDone = Boolean(daily && daily.completed);
 
     const offsets = ['offset-center', 'offset-left', 'offset-right', 'offset-center', 'offset-right', 'offset-left'];
 
@@ -23,25 +41,77 @@
       `
       : '';
 
+    const todayMissionCardHtml = daily && todayStageObj
+      ? `
+        <section class="card" style="margin-bottom:14px; border:2px solid var(--accent); background:linear-gradient(135deg, #FFFFFF 58%, var(--accent-soft) 100%);">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+            <span class="phonics-pill" style="margin:0; background:var(--accent); color:#fff;">
+              📅 ${esc(todayDateLabel)} · Day ${daily.dayNumber} 진도
+            </span>
+            <span style="font-size:11.5px; font-weight:800; color:var(--text-sub);">
+              🕛 자정(KST) 다음 진도까지 ${esc(timeToMidnight)}
+            </span>
+          </div>
+
+          <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
+            <div style="width:52px; height:52px; border-radius:16px; background:#fff; border:1px solid var(--border-soft); display:flex; align-items:center; justify-content:center; font-size:28px; flex-shrink:0;">
+              ${todayStageObj.icon}
+            </div>
+            <div style="min-width:0;">
+              <div style="font-size:12px; font-weight:800; color:var(--accent-dark);">
+                ${daily.isDailyMaster ? '매일 밤 12시 새 문제 자동 출제' : `오늘의 진도 · ${todayStageObj.stepNum}단계 / 총 ${course.stages.length}단계`}
+              </div>
+              <div style="font-size:16.5px; font-weight:900; color:var(--text-main); margin-top:2px;">
+                ${esc(todayStageObj.title)}
+              </div>
+              <div style="font-size:12px; color:var(--text-sub); margin-top:2px;">
+                ${esc(todayStageObj.typeLabel)}
+              </div>
+            </div>
+          </div>
+
+          ${isTodayMissionDone ? `
+            <div style="background:var(--success-bg); color:var(--success-dark); border-radius:12px; padding:9px 12px; font-size:12.5px; font-weight:800; margin-bottom:10px;">
+              ✅ 오늘의 진도(Day ${daily.dayNumber}) 완료! 한국시간 밤 12시가 지나면 다음 진도가 자동으로 열려요.
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-start-today-stage" style="flex:1;">🔁 오늘 진도 복습</button>
+              ${nextPreviewStage ? `
+                <button type="button" class="btn btn-primary btn-sm" id="btn-preview-next-stage" data-next-id="${nextPreviewStage.id}" style="flex:1;">⚡ ${nextPreviewStage.stepNum}단계 미리 하기</button>
+              ` : `
+                <button type="button" class="btn btn-primary btn-sm" id="btn-today-bonus" style="flex:1;">🚀 보너스 퀴즈 풀기</button>
+              `}
+            </div>
+          ` : `
+            <button type="button" class="btn btn-primary btn-full" id="btn-start-today-stage">
+              ▶️ Day ${daily.dayNumber} 오늘의 진도 시작하기
+            </button>
+          `}
+        </section>
+      `
+      : '';
+
     const unitsHtml = course.units.map((unit) => {
       const unitStages = course.stages.filter((s) => s.unitId === unit.id);
       const nodesHtml = unitStages.map((stage) => {
         const globalIdx = course.stages.findIndex((s) => s.id === stage.id);
         const isCompleted = completedSet.has(stage.id);
-        const isCurrent = !isCompleted && globalIdx === nextOpenIndex;
-        const isUnlocked = isCompleted || globalIdx <= nextOpenIndex;
+        const isTodayTarget = !daily.isDailyMaster && daily.stageId === stage.id;
+        const isCurrent = isTodayTarget ? !isCompleted : (!isCompleted && globalIdx === nextOpenIndex && todayStageIdx < 0);
+        const isUnlocked = isCompleted || globalIdx <= maxUnlockedIdx;
         const offsetClass = offsets[globalIdx % offsets.length];
         const stars = p.stageStars[stage.id] || 0;
         const starText = isCompleted ? '★'.repeat(stars) : '';
 
         let stateClass = 'locked';
         if (isCompleted) stateClass = 'completed';
-        else if (isCurrent) stateClass = 'current';
+        else if (isCurrent || isTodayTarget) stateClass = 'current';
 
         return `
           <div class="path-node-wrap ${offsetClass}">
-            ${globalIdx > 0 ? `<div class="path-connector ${isCompleted || isCurrent ? 'done' : ''}"></div>` : ''}
-            ${isCurrent ? `<div class="node-start-pill">✨ 오늘의 학습 시작!</div>` : ''}
+            ${globalIdx > 0 ? `<div class="path-connector ${isCompleted || isCurrent || isTodayTarget ? 'done' : ''}"></div>` : ''}
+            ${isTodayTarget && !isCompleted ? `<div class="node-start-pill">✨ 오늘의 진도 (Day ${daily.dayNumber})</div>` : ''}
+            ${isTodayTarget && isCompleted ? `<div class="node-start-pill" style="background:var(--success-dark);">✅ Day ${daily.dayNumber} 완료!</div>` : ''}
             <button
               type="button"
               class="node-circle ${stateClass}"
@@ -78,8 +148,8 @@
     const participants = global.AppStorage.getTodayParticipants();
 
     const liveBadge = global.AppCloudSync && global.AppCloudSync.isConnected()
-      ? `<span style="font-size:10.5px; font-weight:800; color:var(--success-dark); background:var(--success-bg); padding:2px 7px; border-radius:999px;">🟢 실시간 v10</span>`
-      : `<span style="font-size:10.5px; font-weight:800; color:var(--text-sub); background:var(--bg-soft); padding:2px 7px; border-radius:999px;">⏳ 연결 중 v10</span>`;
+      ? `<span style="font-size:10.5px; font-weight:800; color:var(--success-dark); background:var(--success-bg); padding:2px 7px; border-radius:999px;">🟢 실시간 v11</span>`
+      : `<span style="font-size:10.5px; font-weight:800; color:var(--text-sub); background:var(--bg-soft); padding:2px 7px; border-radius:999px;">⏳ 연결 중 v11</span>`;
 
     const peerStripHtml = `
       <section class="card" style="margin-bottom:14px; padding:14px 16px;">
@@ -149,6 +219,8 @@
         ${heartBanner}
       </section>
 
+      ${todayMissionCardHtml}
+
       <section class="extra-study-card">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
           <div>
@@ -183,11 +255,36 @@
       </section>
     `;
 
+    const startTodayBtn = container.querySelector('#btn-start-today-stage');
+    if (startTodayBtn && daily) {
+      startTodayBtn.onclick = () => {
+        if (global.AppSound) global.AppSound.tap();
+        if (daily.isDailyMaster) app.startDailyMaster();
+        else app.startStage(daily.stageId);
+      };
+    }
+
+    const previewNextBtn = container.querySelector('#btn-preview-next-stage');
+    if (previewNextBtn) {
+      previewNextBtn.onclick = () => {
+        if (global.AppSound) global.AppSound.tap();
+        app.startStage(previewNextBtn.dataset.nextId);
+      };
+    }
+
+    const todayBonusBtn = container.querySelector('#btn-today-bonus');
+    if (todayBonusBtn) {
+      todayBonusBtn.onclick = () => {
+        if (global.AppSound) global.AppSound.tap();
+        app.startExtraStudy();
+      };
+    }
+
     container.querySelectorAll('.node-circle').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (btn.dataset.unlocked !== '1') {
           if (global.AppSound) global.AppSound.tap();
-          global.AppFeedback.showToast('앞 단계를 완료하면 이 길이 열려요! 차근차근 가볼까요? 🌱');
+          global.AppFeedback.showToast('앞 단계를 완료하거나 다음 날 밤 12시가 지나면 열려요! 🌱');
           return;
         }
         if (global.AppSound) global.AppSound.tap();

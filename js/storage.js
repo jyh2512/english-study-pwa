@@ -1,29 +1,71 @@
 (function (global) {
   const STORAGE_KEY = 'family_english_pwa_v2';
 
-  function getTodayStr(dateObj) {
-    const d = dateObj || new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
+  const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+  function getKstNowParts(dateObj) {
+    const ms = (dateObj ? dateObj.getTime() : Date.now()) + KST_OFFSET_MS;
+    const d = new Date(ms);
+    return {
+      year: d.getUTCFullYear(),
+      month: d.getUTCMonth() + 1,
+      day: d.getUTCDate(),
+      dayOfWeek: d.getUTCDay(),
+      hours: d.getUTCHours(),
+      minutes: d.getUTCMinutes(),
+      seconds: d.getUTCSeconds()
+    };
   }
 
-  function parseDateStr(str) {
-    const [y, m, d] = str.split('-').map(Number);
-    return new Date(y, m - 1, d);
+  function getTodayStr(dateObj) {
+    const p = getKstNowParts(dateObj);
+    const m = String(p.month).padStart(2, '0');
+    const day = String(p.day).padStart(2, '0');
+    return `${p.year}-${m}-${day}`;
+  }
+
+  function parseDateStrUtc(str) {
+    const [y, m, d] = String(str || '').split('-').map(Number);
+    return Date.UTC(y || 1970, (m || 1) - 1, d || 1);
   }
 
   function diffDays(fromStr, toStr) {
-    const a = parseDateStr(fromStr);
-    const b = parseDateStr(toStr);
-    return Math.round((b - a) / (1000 * 60 * 60 * 24));
+    return Math.round((parseDateStrUtc(toStr) - parseDateStrUtc(fromStr)) / (1000 * 60 * 60 * 24));
   }
 
   function addDaysStr(baseStr, delta) {
-    const d = parseDateStr(baseStr);
-    d.setDate(d.getDate() + delta);
-    return getTodayStr(d);
+    const ms = parseDateStrUtc(baseStr) + delta * 24 * 60 * 60 * 1000;
+    const d = new Date(ms);
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function getMsUntilKstMidnight(dateObj) {
+    const nowMs = dateObj ? dateObj.getTime() : Date.now();
+    const kstMs = nowMs + KST_OFFSET_MS;
+    const dayMs = 24 * 60 * 60 * 1000;
+    const msIntoDay = ((kstMs % dayMs) + dayMs) % dayMs;
+    return dayMs - msIntoDay;
+  }
+
+  function formatKstDateLabel(dateStr) {
+    const str = dateStr || getTodayStr();
+    const ms = parseDateStrUtc(str);
+    const d = new Date(ms);
+    const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
+    return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 (${dayNames[d.getUTCDay()]})`;
+  }
+
+  function formatTimeUntilKstMidnight(dateObj) {
+    const ms = Math.max(0, getMsUntilKstMidnight(dateObj));
+    const totalMin = Math.ceil(ms / 60000);
+    const hrs = Math.floor(totalMin / 60);
+    const mins = totalMin % 60;
+    if (hrs <= 0) return `${mins}분`;
+    if (mins === 0) return `${hrs}시간`;
+    return `${hrs}시간 ${mins}분`;
   }
 
   function gradeMetaOf(gradeCode) {
@@ -41,6 +83,7 @@
   function createDefaultProfile(id, config) {
     const gradeCode = config.grade || (id === 'g8' ? 'm2' : id);
     const gm = gradeMetaOf(gradeCode);
+    const today = getTodayStr();
     return {
       id,
       grade: gm.code,
@@ -76,6 +119,10 @@
       wrongNotes: [],
       cheersReceived: 0,
       lastVisitDate: null,
+      courseStartDate: config.courseStartDate || today,
+      dailyProgress: null,
+      dailyHistory: {},
+      completedDailyDates: [],
       pin: config.pin || null,
       profileStyle: {
         frame: 'frame_basic',
@@ -104,6 +151,32 @@
     };
   }
 
+  function inferEarliestStudyDate(raw) {
+    const candidates = [];
+    if (raw && typeof raw.courseStartDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.courseStartDate)) {
+      candidates.push(raw.courseStartDate);
+    }
+    if (raw && Array.isArray(raw.studiedDates)) {
+      raw.studiedDates.forEach((d) => {
+        if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) candidates.push(d);
+      });
+    }
+    if (raw && typeof raw.lastStudiedDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastStudiedDate)) {
+      candidates.push(raw.lastStudiedDate);
+    }
+    if (raw && typeof raw.lastVisitDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastVisitDate)) {
+      candidates.push(raw.lastVisitDate);
+    }
+    if (raw && raw.dailyXp && typeof raw.dailyXp === 'object') {
+      Object.keys(raw.dailyXp).forEach((d) => {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(d) && Number(raw.dailyXp[d]) > 0) candidates.push(d);
+      });
+    }
+    if (candidates.length === 0) return getTodayStr();
+    candidates.sort();
+    return candidates[0];
+  }
+
   function normalizeProfile(id, raw) {
     const gradeCode = (raw && raw.grade) || (id === 'g8' ? 'm2' : (id === 'g3' || id === 'g5' ? id : 'g3'));
     const base = createDefaultProfile(id, { grade: gradeCode, displayName: (raw && raw.displayName) || id });
@@ -126,6 +199,13 @@
     }
     if (!merged.dailyPoints || typeof merged.dailyPoints !== 'object') {
       merged.dailyPoints = {};
+    }
+    merged.courseStartDate = inferEarliestStudyDate(raw);
+    if (!merged.dailyHistory || typeof merged.dailyHistory !== 'object') {
+      merged.dailyHistory = {};
+    }
+    if (!Array.isArray(merged.completedDailyDates)) {
+      merged.completedDailyDates = [];
     }
     const gm = gradeMetaOf(merged.grade);
     merged.gradeLabel = gm.label;
@@ -404,6 +484,9 @@
     }
     if (patch.grade) {
       const gm = gradeMetaOf(patch.grade);
+      if (p.grade !== gm.code) {
+        p.dailyProgress = null;
+      }
       p.grade = gm.code;
       p.gradeLabel = gm.label;
       p.focusText = gm.focus;
@@ -657,6 +740,121 @@
     };
   }
 
+  function syncDailyProgress(profileId, course) {
+    const p = getProfile(profileId);
+    if (!p || !course || !Array.isArray(course.stages) || course.stages.length === 0) return null;
+
+    const today = getTodayStr();
+    const gradeCode = course.gradeMeta ? course.gradeMeta.code : p.grade;
+
+    if (!p.courseStartDate || !/^\d{4}-\d{2}-\d{2}$/.test(p.courseStartDate) || diffDays(p.courseStartDate, today) < 0) {
+      p.courseStartDate = today;
+    }
+    if (!p.dailyHistory || typeof p.dailyHistory !== 'object') p.dailyHistory = {};
+    if (!Array.isArray(p.completedDailyDates)) p.completedDailyDates = [];
+
+    const dayNumber = Math.max(1, diffDays(p.courseStartDate, today) + 1);
+    const completedSet = new Set(p.completedStages || []);
+
+    // 이미 오늘(KST) 진도가 배정되어 있고 같은 학년이면 유지하되 완료 상태만 최신화
+    if (p.dailyProgress && p.dailyProgress.date === today && p.dailyProgress.grade === gradeCode) {
+      let dirty = false;
+      if (p.dailyProgress.dayNumber !== dayNumber) {
+        p.dailyProgress.dayNumber = dayNumber;
+        dirty = true;
+      }
+      if (p.dailyProgress.isDailyMaster) {
+        const doneToday = p.completedDailyDates.includes(today);
+        if (p.dailyProgress.completed !== doneToday) {
+          p.dailyProgress.completed = doneToday;
+          dirty = true;
+        }
+        if (dirty) saveState(state);
+        return p.dailyProgress;
+      }
+      const stillExists = course.stages.some((s) => s.id === p.dailyProgress.stageId);
+      if (stillExists) {
+        const doneNow = completedSet.has(p.dailyProgress.stageId);
+        if (p.dailyProgress.completed !== doneNow) {
+          p.dailyProgress.completed = doneNow;
+          dirty = true;
+        }
+        if (dirty) saveState(state);
+        return p.dailyProgress;
+      }
+    }
+
+    // 새로운 한국시간(KST) 날짜가 되었거나 첫 배정 시 다음 진도 자동 선택
+    let prevStageId = null;
+    if (p.dailyProgress && p.dailyProgress.grade === gradeCode && p.dailyProgress.date !== today) {
+      prevStageId = p.dailyProgress.stageId;
+    } else {
+      const pastDates = Object.keys(p.dailyHistory)
+        .filter((d) => d < today)
+        .sort();
+      for (let i = pastDates.length - 1; i >= 0; i--) {
+        const sid = p.dailyHistory[pastDates[i]];
+        if (course.stages.some((s) => s.id === sid)) {
+          prevStageId = sid;
+          break;
+        }
+      }
+    }
+
+    const prevIdx = prevStageId ? course.stages.findIndex((s) => s.id === prevStageId) : -1;
+    let startSearchIdx = 0;
+    if (prevIdx >= 0) {
+      startSearchIdx = prevIdx + 1;
+    } else if (dayNumber >= 2 && completedSet.size === 0 && course.stages.length > 1) {
+      // 어제 접속·학습했으나 1단계를 완주하지 못한 기존 사용자도 오늘은 2단계로 자동 진행
+      startSearchIdx = 1;
+    }
+
+    let pickedStage = null;
+    for (let i = startSearchIdx; i < course.stages.length; i++) {
+      if (!completedSet.has(course.stages[i].id)) {
+        pickedStage = course.stages[i];
+        break;
+      }
+    }
+    if (!pickedStage) {
+      for (let i = 0; i < Math.min(startSearchIdx, course.stages.length); i++) {
+        const st = course.stages[i];
+        if (!completedSet.has(st.id) && st.id !== prevStageId) {
+          pickedStage = st;
+          break;
+        }
+      }
+    }
+    if (!pickedStage) {
+      pickedStage = course.stages.find((s) => !completedSet.has(s.id)) || null;
+    }
+
+    if (pickedStage) {
+      p.dailyProgress = {
+        date: today,
+        dayNumber,
+        grade: gradeCode,
+        stageId: pickedStage.id,
+        isDailyMaster: false,
+        completed: completedSet.has(pickedStage.id)
+      };
+    } else {
+      p.dailyProgress = {
+        date: today,
+        dayNumber,
+        grade: gradeCode,
+        stageId: `__daily_${today}`,
+        isDailyMaster: true,
+        completed: p.completedDailyDates.includes(today)
+      };
+    }
+
+    p.dailyHistory[today] = p.dailyProgress.stageId;
+    saveState(state);
+    return p.dailyProgress;
+  }
+
   function completeStage(profileId, stageId, accuracy) {
     const p = getProfile(profileId);
     if (!p.completedStages.includes(stageId)) {
@@ -664,6 +862,11 @@
     }
     const stars = accuracy >= 90 ? 3 : accuracy >= 70 ? 2 : 1;
     p.stageStars[stageId] = Math.max(p.stageStars[stageId] || 0, stars);
+
+    const today = getTodayStr();
+    if (p.dailyProgress && p.dailyProgress.date === today && p.dailyProgress.stageId === stageId) {
+      p.dailyProgress.completed = true;
+    }
 
     // 단계 클리어 성과 보너스 포인트
     const stageBonusPoints = stars === 3 ? 30 : 20;
@@ -680,6 +883,38 @@
       } else {
         const pool = global.AppBadges.stickers;
         earnedSticker = pool[p.completedStages.length % pool.length];
+      }
+    }
+
+    const newBadges = evaluateBadges(p);
+    saveState(state);
+    syncProfileToCloud(p);
+    return { stars, earnedSticker, stageBonusPoints, newBadges };
+  }
+
+  function completeDailyMaster(profileId, accuracy) {
+    const p = getProfile(profileId);
+    if (!p) return { stars: 3, earnedSticker: null, stageBonusPoints: 30, newBadges: [] };
+    const today = getTodayStr();
+    if (!Array.isArray(p.completedDailyDates)) p.completedDailyDates = [];
+    if (!p.completedDailyDates.includes(today)) {
+      p.completedDailyDates.push(today);
+    }
+    if (p.dailyProgress && p.dailyProgress.date === today) {
+      p.dailyProgress.completed = true;
+    }
+    const stars = accuracy >= 90 ? 3 : accuracy >= 70 ? 2 : 1;
+    const stageBonusPoints = stars === 3 ? 30 : 20;
+    p.points = (p.points || 0) + stageBonusPoints;
+    addDailyPoints(p, stageBonusPoints);
+
+    let earnedSticker = null;
+    const gm = gradeMetaOf(p.grade);
+    if (gm.band === 'junior' && global.AppBadges && global.AppBadges.stickers) {
+      const unowned = global.AppBadges.stickers.filter((s) => !p.stickers.includes(s.id));
+      if (unowned.length > 0) {
+        earnedSticker = unowned[0];
+        p.stickers.push(earnedSticker.id);
       }
     }
 
@@ -801,16 +1036,15 @@
 
   function getRecent7Days(profileId) {
     const p = getProfile(profileId);
-    const today = new Date();
+    const todayStr = getTodayStr();
     const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
     const days = [];
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(today.getDate() - i);
-      const dateStr = getTodayStr(d);
+      const dateStr = addDaysStr(todayStr, -i);
+      const d = new Date(parseDateStrUtc(dateStr));
       days.push({
         dateStr,
-        label: dayNames[d.getDay()],
+        label: dayNames[d.getUTCDay()],
         isToday: i === 0,
         xp: (p.dailyXp && p.dailyXp[dateStr]) || 0,
         studied: p.studiedDates.includes(dateStr),
@@ -864,6 +1098,10 @@
 
   global.AppStorage = {
     getTodayStr,
+    getKstNowParts,
+    getMsUntilKstMidnight,
+    formatKstDateLabel,
+    formatTimeUntilKstMidnight,
     getState,
     getAllProfiles,
     getProfile,
@@ -888,8 +1126,10 @@
     updateProfileStyle,
     purchaseCosmetic,
     checkStreakOnVisit,
+    syncDailyProgress,
     addXp,
     completeStage,
+    completeDailyMaster,
     recordExtraSession,
     loseHeart,
     recoverHeart,

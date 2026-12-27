@@ -14,10 +14,15 @@
   const app = {
     activeProfileId: null,
     activeTab: 'map',     // 'map' | 'wrongnotes' | 'customize' | 'board'
-    activeStageId: null,  // stageId | '__extra__' | null
+    activeStageId: null,  // stageId | '__extra__' | '__daily_master__' | null
+    lastKstDate: null,
+    midnightTimer: null,
+    pendingMidnightToast: false,
 
     init() {
+      this.lastKstDate = global.AppStorage.getTodayStr();
       this.registerServiceWorker();
+      this.startKstMidnightWatcher();
       this.checkIncomingPeerShare();
       if (global.AppCloudSync) {
         global.AppCloudSync.onUpdate(() => {
@@ -34,6 +39,65 @@
       } else {
         this.render();
       }
+    },
+
+    startKstMidnightWatcher() {
+      const scheduleNext = () => {
+        clearTimeout(this.midnightTimer);
+        const waitMs = Math.max(1000, global.AppStorage.getMsUntilKstMidnight() + 1200);
+        this.midnightTimer = setTimeout(() => {
+          this.checkKstDateRollover(true);
+          scheduleNext();
+        }, Math.min(waitMs, 2147483000));
+      };
+      scheduleNext();
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          this.checkKstDateRollover(true);
+        }
+      });
+      window.addEventListener('focus', () => {
+        this.checkKstDateRollover(true);
+      });
+      setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          this.checkKstDateRollover(true);
+        }
+      }, 30000);
+    },
+
+    checkKstDateRollover(notifyUser = false) {
+      const nowKst = global.AppStorage.getTodayStr();
+      if (!this.lastKstDate) {
+        this.lastKstDate = nowKst;
+        return false;
+      }
+      if (nowKst === this.lastKstDate) return false;
+
+      this.lastKstDate = nowKst;
+      if (this.activeProfileId) {
+        const p = global.AppStorage.getProfile(this.activeProfileId);
+        if (p) {
+          global.AppStorage.checkStreakOnVisit(this.activeProfileId);
+          const course = global.AppCurriculum.getCourseForProfile(p);
+          global.AppStorage.syncDailyProgress(this.activeProfileId, course);
+          if (global.AppCloudSync) {
+            global.AppCloudSync.upsertProfileNow(p);
+            global.AppCloudSync.fetchAllLearners();
+          }
+        }
+      }
+
+      if (this.activeStageId) {
+        if (notifyUser) this.pendingMidnightToast = true;
+      } else {
+        this.render();
+        if (notifyUser && global.AppFeedback) {
+          global.AppFeedback.showToast('🌅 한국시간 자정이 지나 새로운 날의 다음 진도가 열렸어요!', 3400);
+        }
+      }
+      return true;
     },
 
     checkIncomingPeerShare() {
@@ -103,7 +167,7 @@
           refreshing = true;
           window.location.reload();
         });
-        navigator.serviceWorker.register('./sw.js?v=10').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=11').then((reg) => {
           if (reg && typeof reg.update === 'function') reg.update();
         }).catch(() => {});
       }
@@ -117,12 +181,17 @@
 
     selectProfile(profileId, options = {}) {
       this.activeProfileId = profileId;
+      this.lastKstDate = global.AppStorage.getTodayStr();
       global.AppStorage.setLastProfileId(profileId);
       this.activeTab = 'map';
       this.activeStageId = null;
       const streakCheck = global.AppStorage.checkStreakOnVisit(profileId);
+      const p = global.AppStorage.getProfile(profileId);
+      if (p && global.AppCurriculum) {
+        const course = global.AppCurriculum.getCourseForProfile(p);
+        global.AppStorage.syncDailyProgress(profileId, course);
+      }
       if (global.AppCloudSync) {
-        const p = global.AppStorage.getProfile(profileId);
         if (p) global.AppCloudSync.upsertProfileNow(p);
         global.AppCloudSync.fetchAllLearners();
       }
@@ -134,7 +203,6 @@
           3400
         );
       } else if (options.isAuto) {
-        const p = global.AppStorage.getProfile(profileId);
         global.AppFeedback.showToast(`${p.avatar} ${p.displayName} 자동 로그인 되었어요!`, 2000);
       }
     },
@@ -173,12 +241,22 @@
       this.render();
     },
 
+    startDailyMaster() {
+      this.activeStageId = '__daily_master__';
+      this.render();
+    },
+
     exitStage() {
       if (global.Grade8View) global.Grade8View.clearQuizTimer();
       global.AppSpeech.stop();
       global.AppFeedback.hideBanner();
       this.activeStageId = null;
+      this.checkKstDateRollover(false);
       this.render();
+      if (this.pendingMidnightToast) {
+        this.pendingMidnightToast = false;
+        global.AppFeedback.showToast('🌅 한국시간 자정이 지나 새로운 날의 다음 진도가 열렸어요!', 3400);
+      }
     },
 
     refreshHeader() {
@@ -300,6 +378,13 @@
         this.renderNav();
         if (this.activeStageId === '__extra__') {
           global.Grade8View.renderExtraPractice(main, this, this.activeProfileId);
+          return;
+        }
+        if (this.activeStageId === '__daily_master__') {
+          const daily = global.AppStorage.syncDailyProgress(this.activeProfileId, course);
+          const todayStr = global.AppStorage.getTodayStr();
+          const dailyStage = global.AppCurriculum.getDailyMasterStage(p, todayStr, daily ? daily.dayNumber : 1);
+          global.Grade8View.renderDailyMaster(main, this, this.activeProfileId, dailyStage);
           return;
         }
         const stage = course.stages.find((s) => s.id === this.activeStageId);

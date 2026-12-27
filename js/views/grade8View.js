@@ -685,9 +685,163 @@
     draw();
   }
 
+  function renderDailyMaster(container, app, profileId, dailyStage) {
+    clearQuizTimer();
+    const esc = global.AppFeedback.escapeHtml;
+    const rawQuestions = (dailyStage && dailyStage.questions) || [];
+    const queue = rawQuestions.map((q) => ({ ...q, isRetry: false }));
+    const initialCount = queue.length;
+    if (initialCount === 0) {
+      app.exitStage();
+      return;
+    }
+    let cursor = 0;
+    let firstPassCorrect = 0;
+    let combo = 0;
+    let sessionXp = 0;
+    let sessionPoints = 0;
+    let goalReachedFlag = false;
+    let earnedBadges = [];
+
+    function draw() {
+      const q = queue[cursor];
+      const pct = Math.min(100, Math.round((cursor / queue.length) * 100));
+      let answered = false;
+      const speakStr = buildSpokenSentence(q);
+
+      container.innerHTML = `
+        <div class="session-top">
+          <button type="button" class="icon-btn" id="exit-stage" aria-label="나가기">✕</button>
+          <div class="session-progress-bar">
+            <div class="session-progress-fill" style="width:${pct}%"></div>
+          </div>
+          <span class="session-counter">Day ${dailyStage.dayNumber} · ${cursor + 1}/${queue.length}</span>
+        </div>
+
+        ${q.isRetry ? `<div class="retry-banner">🔁 아까 틀렸던 문제 다시 풀기!</div>` : ''}
+
+        <div class="card">
+          <span class="phonics-pill" style="margin:0 0 8px; background:var(--accent-soft); color:var(--accent-dark);">${esc(q.category || dailyStage.title)}</span>
+          <h2 class="section-title" style="font-size:17px; line-height:1.55; white-space:pre-line;">${esc(q.question)}</h2>
+          ${speakStr ? `
+            <div class="helper-toggle-row" style="margin-top:8px;">
+              <button type="button" class="tts-btn" id="btn-dm-listen" style="padding:5px 11px; font-size:12px;">🔊 듣기</button>
+              <button type="button" class="tts-btn" id="btn-dm-slow" style="padding:5px 11px; font-size:12px;">🐢 천천히</button>
+            </div>
+          ` : ''}
+          <div class="choice-list">
+            ${q.choices.map((c, idx) => `
+              <button type="button" class="choice-btn" data-idx="${idx}">
+                <span class="choice-num">${idx + 1}</span>
+                <span>${esc(c)}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+
+      container.querySelector('#exit-stage').onclick = () => {
+        global.AppSpeech.stop();
+        global.AppFeedback.hideBanner();
+        app.exitStage();
+      };
+      const ls = container.querySelector('#btn-dm-listen');
+      if (ls) ls.onclick = () => global.AppSpeech.speak(speakStr, { slow: false });
+      const lss = container.querySelector('#btn-dm-slow');
+      if (lss) lss.onclick = () => global.AppSpeech.speak(speakStr, { slow: true });
+
+      container.querySelectorAll('.choice-btn').forEach((btn) => {
+        btn.onclick = () => {
+          if (answered) return;
+          answered = true;
+          const chosen = Number(btn.dataset.idx);
+          const isCorrect = chosen === q.answerIndex;
+          const correctText = q.choices[q.answerIndex];
+
+          if (isCorrect) {
+            btn.classList.add('correct');
+            if (!q.isRetry) firstPassCorrect += 1;
+            combo += 1;
+            const gain = combo >= 3 ? 8 : 6;
+            sessionXp += gain;
+            const xpRes = global.AppStorage.addXp(profileId, gain, { correctCount: 1, combo });
+            sessionPoints += xpRes.pointsGained;
+            if (xpRes.goalJustReached) goalReachedFlag = true;
+            earnedBadges = earnedBadges.concat(xpRes.newBadges);
+            app.refreshHeader();
+
+            if (combo >= 2) {
+              if (global.AppSound) global.AppSound.combo(combo);
+              global.AppFeedback.showCombo(combo);
+            } else if (global.AppSound) {
+              global.AppSound.correct();
+            }
+
+            global.AppFeedback.showBanner({
+              type: 'success',
+              title: global.AppBadges.pickCorrectCheer(),
+              htmlMessage: global.AppCurriculum.buildBeginnerExplanationHtml(q, correctText),
+              xpText: `+${gain} XP · 🪙 +${xpRes.pointsGained} P`,
+              buttonText: cursor + 1 < queue.length ? '다음 문제' : '오늘 진도 완료',
+              onContinue: advance
+            });
+          } else {
+            btn.classList.add('wrong');
+            const rightBtn = container.querySelector(`.choice-btn[data-idx="${q.answerIndex}"]`);
+            if (rightBtn) rightBtn.classList.add('correct');
+
+            combo = 0;
+            if (global.AppSound) global.AppSound.wrong();
+            global.AppStorage.recordWrongNote(profileId, q);
+            queue.push({ ...q, isRetry: true });
+            app.refreshHeader();
+
+            global.AppFeedback.showBanner({
+              type: 'error',
+              title: global.AppBadges.pickWrongCheer(),
+              htmlMessage: global.AppCurriculum.buildBeginnerExplanationHtml(q, correctText),
+              xpText: '오답노트 저장 + 다시 풀기 🔁',
+              buttonText: '해설 이해했어요',
+              onContinue: advance
+            });
+          }
+        };
+      });
+    }
+
+    function advance() {
+      cursor += 1;
+      if (cursor < queue.length) {
+        draw();
+      } else {
+        const accuracy = Math.round((firstPassCorrect / Math.max(1, initialCount)) * 100);
+        sessionXp += 12;
+        const res = global.AppStorage.addXp(profileId, 12);
+        sessionPoints += res.pointsGained;
+        if (res.goalJustReached) goalReachedFlag = true;
+        const done = global.AppStorage.completeDailyMaster(profileId, accuracy);
+        sessionPoints += done.stageBonusPoints;
+        app.refreshHeader();
+        global.AppFeedback.showStageCompleteModal({
+          stageTitle: dailyStage.title,
+          xpEarned: sessionXp,
+          pointsEarned: sessionPoints,
+          accuracy,
+          sticker: done.earnedSticker,
+          newBadges: [...earnedBadges, ...res.newBadges, ...done.newBadges],
+          goalJustReached: goalReachedFlag,
+          onClose: () => app.exitStage()
+        });
+      }
+    }
+
+    draw();
+  }
+
   global.Grade8View = {
     renderStage,
     renderExtraPractice,
+    renderDailyMaster,
     renderWrongNotes,
     clearQuizTimer
   };

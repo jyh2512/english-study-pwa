@@ -1360,14 +1360,26 @@
 
   function getBaseCourse(gradeCode) {
     const code = gradeCode === 'g8' ? 'm2' : gradeCode;
-    if (code === 'g3') return clone(global.Grade3Data);
-    if (code === 'g4') return clone(Grade4Data);
-    if (code === 'g5') return clone(Grade5Data);
-    if (code === 'g6') return clone(Grade6Data);
-    if (code === 'm1') return clone(Middle1Data);
-    if (code === 'm2') return clone(global.Grade8Data);
-    if (code === 'm3') return clone(Middle3Data);
-    return clone(global.Grade3Data);
+    let base;
+    if (code === 'g3') base = clone(global.Grade3Data);
+    else if (code === 'g4') base = clone(Grade4Data);
+    else if (code === 'g5') base = clone(global.Grade5Data);
+    else if (code === 'g6') base = clone(Grade6Data);
+    else if (code === 'm1') base = clone(Middle1Data);
+    else if (code === 'm2') base = clone(global.Grade8Data);
+    else if (code === 'm3') base = clone(Middle3Data);
+    else base = clone(global.Grade3Data);
+
+    const exp = global.AppDailyExpansion && global.AppDailyExpansion[code];
+    if (exp) {
+      if (Array.isArray(exp.units)) {
+        base.units = (base.units || []).concat(clone(exp.units));
+      }
+      if (Array.isArray(exp.stages)) {
+        base.stages = (base.stages || []).concat(clone(exp.stages));
+      }
+    }
+    return base;
   }
 
   /**
@@ -1416,19 +1428,46 @@
     };
   }
 
-  /**
-   * 오늘의 학습 완료 후에도 무제한으로 풀 수 있는 추가 학습(보너스 랜덤 퀴즈) 문제 생성
-   */
-  function getExtraPracticeQuestions(profile) {
+  function hashSeedStr(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function seededShuffle(arr, seedStr) {
+    const copy = arr.slice();
+    let s = hashSeedStr(seedStr) || 1;
+    function nextRand() {
+      s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+      return s / 4294967296;
+    }
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(nextRand() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  function collectFullQuestionPool(profile) {
     const course = getCourseForProfile(profile);
     const pool = [];
+    const seenIds = new Set();
+
+    function pushUnique(q) {
+      if (!q || !q.id || seenIds.has(q.id)) return;
+      seenIds.add(q.id);
+      pool.push(q);
+    }
 
     course.stages.forEach((st) => {
       if (st.type === 'quiz' && st.questions) {
         st.questions.forEach((q) => {
-          pool.push({
+          pushUnique({
             id: `extra_${q.id}`,
-            category: '추가 연습 · 생활 표현',
+            category: '오늘의 생활 표현',
             question: q.situation,
             speakText: q.speakText || q.choices[q.answerIndex],
             choices: q.choices,
@@ -1441,13 +1480,12 @@
       } else if (st.type === 'cards' && st.items) {
         st.items.forEach((it, idx) => {
           const others = st.items.filter((x) => x.word !== it.word).slice(0, 2).map((x) => x.meaning);
-          const choices = [it.meaning, ...others];
-          pool.push({
+          pushUnique({
             id: `extra_w_${st.id}_${idx}`,
-            category: '추가 연습 · 단어 뜻',
+            category: '오늘의 단어 뜻',
             question: `${it.emoji} "${it.word}" 의 뜻으로 알맞은 것은?`,
             speakText: it.word,
-            choices,
+            choices: [it.meaning, ...others],
             answerIndex: 0,
             translation: `${it.word} = ${it.meaning} (${it.example})`,
             explanation: `"${it.word}"는 "${it.meaning}"이라는 뜻이에요. 예문: ${it.example}`,
@@ -1457,9 +1495,9 @@
       } else if (st.type === 'flashcards' && st.cards) {
         st.cards.forEach((c, idx) => {
           const others = st.cards.filter((x) => x.word !== c.word).slice(0, 2).map((x) => x.meaning);
-          pool.push({
+          pushUnique({
             id: `extra_fc_${st.id}_${idx}`,
-            category: '추가 연습 · 교과 어휘',
+            category: '오늘의 교과 어휘',
             question: `영단어 "${c.word}" (${c.pos})의 뜻은 무엇일까요?`,
             speakText: c.word,
             choices: [c.meaning, ...others],
@@ -1471,9 +1509,9 @@
         });
       } else if (st.type === 'timed_quiz' && st.questions) {
         st.questions.forEach((q) => {
-          pool.push({
+          pushUnique({
             id: `extra_${q.id}`,
-            category: `추가 연습 · ${q.category}`,
+            category: `오늘의 문법 · ${q.category}`,
             question: q.question,
             speakText: q.question.replace(/\(\s*_+\s*\)/g, q.choices[q.answerIndex]),
             choices: q.choices,
@@ -1487,9 +1525,9 @@
       } else if (st.type === 'reading' && st.questions) {
         st.questions.forEach((q) => {
           const promptText = q.question || `${q.prompt}\n"${q.sentenceBefore} ( ___ ) ${q.sentenceAfter}"`;
-          pool.push({
+          pushUnique({
             id: `extra_${q.id}`,
-            category: '추가 연습 · 리딩 복습',
+            category: '오늘의 리딩 복습',
             question: promptText,
             speakText: q.sentenceBefore ? `${q.sentenceBefore} ${q.choices[q.answerIndex]} ${q.sentenceAfter}` : '',
             choices: q.choices,
@@ -1502,6 +1540,118 @@
       }
     });
 
+    // 같은 학년군(band)의 다른 교과서 팩 문제도 데일리 풀에 합류시켜 매일 다양하게 출제
+    const band = course.gradeMeta.band;
+    Object.keys(TEXTBOOK_PACKS).forEach((tbKey) => {
+      const pack = TEXTBOOK_PACKS[tbKey];
+      const bp = pack && pack[band];
+      if (!bp) return;
+      if (band === 'junior' && bp.cards) {
+        bp.cards.forEach((it, idx) => {
+          const others = bp.cards.filter((x) => x.word !== it.word).slice(0, 2).map((x) => x.meaning);
+          pushUnique({
+            id: `tb_pool_${tbKey}_j_${idx}`,
+            category: `${pack.unitTag} 어휘`,
+            question: `${it.emoji} "${it.word}" 의 뜻으로 알맞은 것은?`,
+            speakText: it.word,
+            choices: [it.meaning, ...others],
+            answerIndex: 0,
+            translation: `${it.word} = ${it.meaning} (${it.example})`,
+            explanation: `"${it.word}"는 "${it.meaning}"이라는 뜻이에요.`,
+            tip: `${it.phonics || it.word} 발음을 소리 내어 읽어 보세요!`
+          });
+        });
+      } else if (band === 'upper') {
+        if (bp.cards) {
+          bp.cards.forEach((c, idx) => {
+            const others = bp.cards.filter((x) => x.word !== c.word).slice(0, 2).map((x) => x.meaning);
+            pushUnique({
+              id: `tb_pool_${tbKey}_u_${idx}`,
+              category: `${pack.unitTag} 어휘`,
+              question: `영단어 "${c.word}" (${c.pos})의 뜻은 무엇일까요?`,
+              speakText: c.word,
+              choices: [c.meaning, ...others],
+              answerIndex: 0,
+              translation: `${c.example} (${c.exampleKo})`,
+              explanation: `"${c.word}"는 "${c.meaning}"이라는 뜻이에요.`,
+              tip: `예문: ${c.example}`
+            });
+          });
+        }
+        if (bp.reading && bp.reading.questions) {
+          bp.reading.questions.forEach((q) => {
+            pushUnique({
+              id: `tb_pool_${tbKey}_${q.id}`,
+              category: `${pack.unitTag} 리딩`,
+              question: `${q.prompt}\n"${q.sentenceBefore} ( ___ ) ${q.sentenceAfter}"`,
+              speakText: `${q.sentenceBefore} ${q.choices[q.answerIndex]} ${q.sentenceAfter}`,
+              choices: q.choices,
+              answerIndex: q.answerIndex,
+              translation: q.translation || '',
+              explanation: q.explanation || '',
+              tip: q.tip || ''
+            });
+          });
+        }
+      } else if (band === 'middle' && bp.questions) {
+        bp.questions.forEach((q) => {
+          pushUnique({
+            id: `tb_pool_${tbKey}_${q.id}`,
+            category: q.category || `${pack.unitTag} 문법`,
+            question: q.question,
+            speakText: q.question.replace(/\(\s*_+\s*\)/g, q.choices[q.answerIndex]),
+            choices: q.choices,
+            answerIndex: q.answerIndex,
+            translation: q.translation || '',
+            explanation: q.explanation || '',
+            tip: q.tip || '',
+            wrongTrap: q.wrongTrap || ''
+          });
+        });
+      }
+    });
+
+    return pool;
+  }
+
+  /**
+   * 12단계 정규 코스를 모두 끝낸 뒤에도 매일 한국시간(KST) 밤 12시마다
+   * 새로운 문제 세트로 자동 갱신되는 데일리 마스터 진도 생성
+   */
+  function getDailyMasterStage(profile, kstDateStr, dayNumber) {
+    const gradeMeta = getGradeMeta(profile.grade || profile.id);
+    const pool = collectFullQuestionPool(profile);
+    const seed = `${kstDateStr}::${gradeMeta.code}::${dayNumber}`;
+    const ordered = seededShuffle(pool, seed);
+    const count = Math.min(6, ordered.length);
+    const questions = ordered.slice(0, count).map((q, idx) => {
+      const correctText = q.choices[q.answerIndex];
+      const mixedChoices = seededShuffle(q.choices, `${seed}::c${idx}`);
+      return {
+        ...q,
+        choices: mixedChoices,
+        answerIndex: mixedChoices.indexOf(correctText)
+      };
+    });
+
+    return {
+      id: `__daily_${kstDateStr}`,
+      isDailyMaster: true,
+      kstDate: kstDateStr,
+      dayNumber,
+      icon: '🌟',
+      stepNum: dayNumber,
+      title: `Day ${dayNumber} 데일리 마스터 진도`,
+      typeLabel: `${gradeMeta.short} 매일 새 문제 6선 (KST 00시 갱신)`,
+      questions
+    };
+  }
+
+  /**
+   * 오늘의 학습 완료 후에도 무제한으로 풀 수 있는 추가 학습(보너스 랜덤 퀴즈) 문제 생성
+   */
+  function getExtraPracticeQuestions(profile) {
+    const pool = collectFullQuestionPool(profile);
     // 보기 섞기 & 5문제 랜덤 추출
     const shuffled = pool.sort(() => Math.random() - 0.5).slice(0, 5).map((q) => {
       const correctText = q.choices[q.answerIndex];
@@ -1547,6 +1697,7 @@
     getGradeMeta,
     getTextbookMeta,
     getCourseForProfile,
+    getDailyMasterStage,
     getExtraPracticeQuestions,
     buildBeginnerExplanationHtml
   };
