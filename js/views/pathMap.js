@@ -148,8 +148,32 @@
     const participants = global.AppStorage.getTodayParticipants();
 
     const liveBadge = global.AppCloudSync && global.AppCloudSync.isConnected()
-      ? `<span style="font-size:10.5px; font-weight:800; color:var(--success-dark); background:var(--success-bg); padding:2px 7px; border-radius:999px;">🟢 실시간 v11</span>`
-      : `<span style="font-size:10.5px; font-weight:800; color:var(--text-sub); background:var(--bg-soft); padding:2px 7px; border-radius:999px;">⏳ 연결 중 v11</span>`;
+      ? `<span style="font-size:10.5px; font-weight:800; color:var(--success-dark); background:var(--success-bg); padding:2px 7px; border-radius:999px;">🟢 실시간 v12</span>`
+      : `<span style="font-size:10.5px; font-weight:800; color:var(--text-sub); background:var(--bg-soft); padding:2px 7px; border-radius:999px;">⏳ 연결 중 v12</span>`;
+
+    const gradeSwitcherHtml = `
+      <div style="margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid var(--border-soft);">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:7px;">
+          <span style="font-size:11.5px; font-weight:800; color:var(--text-sub);">🎓 한 계정으로 학년 자유 전환 (포인트·기록 자동 통합)</span>
+        </div>
+        <div style="display:flex; gap:5px; overflow-x:auto; padding-bottom:2px; -webkit-overflow-scrolling:touch;">
+          ${global.AppCurriculum.GRADES.map((g) => {
+            const isActive = g.code === course.gradeMeta.code;
+            const doneCnt = global.AppStorage.getCompletedCountForGrade(profileId, g.code);
+            return `
+              <button
+                type="button"
+                class="select-chip quick-grade-chip ${isActive ? 'active' : ''}"
+                data-grade="${g.code}"
+                style="flex:0 0 auto; padding:6px 10px; font-size:12px; white-space:nowrap;"
+              >
+                ${g.short}${doneCnt > 0 ? ` <span style="opacity:0.85; font-size:10.5px;">✓${doneCnt}</span>` : ''}
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
 
     const peerStripHtml = `
       <section class="card" style="margin-bottom:14px; padding:14px 16px;">
@@ -200,8 +224,10 @@
           <div style="font-size:12.5px; font-weight:800; color:var(--accent-dark);">
             📚 ${esc(course.gradeMeta.label)} · ${esc(course.textbookMeta.name)}
           </div>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-course-settings" style="padding:5px 10px; font-size:11.5px;">⚙️ 변경</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-course-settings" style="padding:5px 10px; font-size:11.5px;">⚙️ 교과서·목표</button>
         </div>
+
+        ${gradeSwitcherHtml}
 
         <div class="daily-goal-top">
           <h2 class="goal-title">${goalDone ? '🔥 오늘 목표 달성 완료!' : '✨ 오늘의 학습 목표'}</h2>
@@ -254,6 +280,18 @@
         ${unitsHtml}
       </section>
     `;
+
+    container.querySelectorAll('.quick-grade-chip').forEach((btn) => {
+      btn.onclick = () => {
+        const nextGrade = btn.dataset.grade;
+        if (!nextGrade || nextGrade === course.gradeMeta.code) return;
+        if (global.AppSound) global.AppSound.tap();
+        global.AppStorage.switchActiveGrade(profileId, nextGrade);
+        const nextMeta = global.AppCurriculum.getGradeMeta(nextGrade);
+        global.AppFeedback.showToast(`📚 ${nextMeta.label} 진도로 전환했어요! 한 계정에 기록이 모두 합쳐져요.`, 2200);
+        app.render();
+      };
+    });
 
     const startTodayBtn = container.querySelector('#btn-start-today-stage');
     if (startTodayBtn && daily) {

@@ -113,7 +113,7 @@
             <span class="metric-chip">📅 Day ${daily ? daily.dayNumber : 1}</span>
             <span class="metric-chip">🔥 ${p.streak}일 연속</span>
             <span class="metric-chip">🪙 보유 ${p.points || 0} P</span>
-            <span class="metric-chip">🗺️ ${p.completedStages.length}/${course.stages.length}단계</span>
+            <span class="metric-chip">🗺️ ${global.AppStorage.getCompletedCountForCourse(p.id, course)}/${course.stages.length}단계</span>
           </div>
 
           <div class="profile-progress-wrap" style="text-align:left; margin-bottom:16px;">
@@ -143,7 +143,7 @@
         </div>
 
         <div class="home-footer-note">
-          <span>💾 로그인하면 다음부터 자동으로 바로 들어가요.</span>
+          <span>💡 한 계정 안에서 초3~중3 모든 학년을 자유롭게 전환해 공부할 수 있어요.</span>
           <button type="button" class="btn btn-outline btn-sm" id="btn-backup">기록 백업/복원</button>
         </div>
       `;
@@ -180,21 +180,27 @@
           if (global.AppSound) global.AppSound.tap();
           global.AppFeedback.showModal(`
             <div class="modal-emoji">🔄</div>
-            <h2 class="modal-title">이 기기의 다른 계정 선택</h2>
-            <p class="modal-desc">로그인할 내 캐릭터를 골라 주세요.</p>
+            <h2 class="modal-title">이 기기의 다른 계정 선택 · 합치기</h2>
+            <p class="modal-desc">같은 학생이 학년별로 따로 만든 계정이 있다면 <strong>합치기</strong>로 하나로 모을 수 있어요!</p>
             <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
-              ${profiles.map((acc) => `
-                <button type="button" class="family-cheer-row pick-acc-btn" data-acc="${acc.id}" style="width:100%; text-align:left;">
-                  <div style="display:flex; align-items:center; gap:10px;">
-                    ${cos.renderAvatarBadge(acc, 'sm')}
-                    <div>
-                      <div style="font-size:14px; font-weight:900;">${esc(acc.displayName)}</div>
-                      <div style="font-size:11.5px; color:var(--text-sub);">${esc(cur.getGradeMeta(acc.grade).label)} · 🪙 ${acc.points || 0} P</div>
+              ${profiles.map((acc) => {
+                const isPrimary = acc.id === p.id;
+                return `
+                  <div class="family-cheer-row" style="width:100%; justify-content:space-between; gap:8px;">
+                    <button type="button" class="pick-acc-btn" data-acc="${acc.id}" style="display:flex; align-items:center; gap:10px; flex:1; text-align:left;">
+                      ${cos.renderAvatarBadge(acc, 'sm')}
+                      <div>
+                        <div style="font-size:14px; font-weight:900;">${esc(acc.displayName)}${isPrimary ? ' (현재)' : ''}</div>
+                        <div style="font-size:11.5px; color:var(--text-sub);">${esc(cur.getGradeMeta(acc.grade).label)} · 🪙 ${acc.points || 0} P</div>
+                      </div>
+                    </button>
+                    <div style="display:flex; gap:5px; flex-shrink:0;">
+                      ${!isPrimary ? `<button type="button" class="btn btn-outline btn-sm merge-acc-btn" data-merge="${acc.id}" style="padding:5px 8px; font-size:11px;">🔗 합치기</button>` : ''}
+                      <button type="button" class="btn btn-soft btn-sm pick-acc-btn" data-acc="${acc.id}" style="padding:5px 9px; font-size:11.5px;">선택</button>
                     </div>
                   </div>
-                  <span class="btn btn-soft btn-sm">선택</span>
-                </button>
-              `).join('')}
+                `;
+              }).join('')}
             </div>
             <button type="button" class="btn btn-outline btn-sm" id="sw-close">닫기</button>
           `, (root, close) => {
@@ -213,6 +219,33 @@
                 mode = 'pin';
                 app.applyTheme(cp.grade);
                 renderScreen();
+              };
+            });
+            root.querySelectorAll('.merge-acc-btn').forEach((b) => {
+              b.onclick = () => {
+                const secId = b.dataset.merge;
+                const sec = global.AppStorage.getProfile(secId);
+                if (!sec) return;
+                global.AppFeedback.showModal(`
+                  <div class="modal-emoji">🔗</div>
+                  <h2 class="modal-title">"${esc(sec.displayName)}" → "${esc(p.displayName)}" 합치기</h2>
+                  <p class="modal-desc">
+                    두 계정의 포인트(🪙 ${(p.points || 0) + (sec.points || 0)} P), XP, 모든 학년 진도, 스티커, 배지, 꾸미기 아이템이 <strong>"${esc(p.displayName)}"</strong> 하나로 안전하게 합쳐져요!
+                  </p>
+                  <div style="display:flex; gap:8px;">
+                    <button type="button" class="btn btn-outline" style="flex:1;" id="mg-cancel">취소</button>
+                    <button type="button" class="btn btn-primary" style="flex:1;" id="mg-ok">하나로 합치기</button>
+                  </div>
+                `, (mRoot, mClose) => {
+                  mRoot.querySelector('#mg-cancel').onclick = () => mClose();
+                  mRoot.querySelector('#mg-ok').onclick = () => {
+                    global.AppStorage.mergeProfiles(p.id, secId);
+                    mClose();
+                    if (global.AppSound) global.AppSound.complete();
+                    global.AppFeedback.showToast(`✨ "${p.displayName}" 계정으로 모든 기록을 합쳤어요!`, 2800);
+                    renderScreen();
+                  };
+                });
               };
             });
           });
@@ -635,6 +668,55 @@
         if (!/^\d{4}$/.test(signupState.pin)) {
           global.AppFeedback.showToast('숫자 4자리 비밀번호를 입력해 주세요!');
           pinInput.focus();
+          return;
+        }
+
+        const existing = global.AppStorage.findProfileByName(name);
+        if (existing) {
+          const targetGm = cur.getGradeMeta(signupState.grade);
+          global.AppFeedback.showModal(`
+            <div class="modal-emoji">🎓</div>
+            <h2 class="modal-title">"${esc(existing.displayName)}" 계정이 이미 있어요!</h2>
+            <p class="modal-desc">
+              새 계정을 또 만들 필요 없이 <strong>기존 계정 하나로 초3~중3 모든 학년</strong>을 공부할 수 있어요.<br/>
+              기존 <strong>"${esc(existing.displayName)}"</strong> 계정에서 바로 <strong>${esc(targetGm.label)}</strong> 공부를 시작할까요?
+            </p>
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              <button type="button" class="btn btn-primary btn-full" id="dup-use-existing">
+                ✅ 기존 계정으로 ${esc(targetGm.short)} 바로 공부하기
+              </button>
+              <button type="button" class="btn btn-outline btn-full" id="dup-cancel">
+                다른 이름으로 다시 입력하기
+              </button>
+            </div>
+          `, (root, close) => {
+            root.querySelector('#dup-cancel').onclick = () => {
+              close();
+              nameInput.focus();
+            };
+            root.querySelector('#dup-use-existing').onclick = () => {
+              close();
+              if (!existing.pin || existing.pin === signupState.pin) {
+                global.AppStorage.updateProfileSettings(existing.id, {
+                  grade: signupState.grade,
+                  textbook: signupState.textbook
+                });
+                if (signupState.autoLogin) global.AppStorage.setAutoLogin(existing.id);
+                if (global.AppSound) global.AppSound.correct();
+                global.AppFeedback.showToast(`📚 기존 "${existing.displayName}" 계정으로 ${targetGm.label} 진도를 열었어요!`, 2600);
+                app.selectProfile(existing.id, { isAuto: false });
+              } else {
+                global.AppStorage.setLastProfileId(existing.id);
+                selectedId = existing.id;
+                pinBuffer = '';
+                errorMsg = '';
+                mode = 'pin';
+                app.applyTheme(existing.grade);
+                global.AppFeedback.showToast(`🔒 기존 "${existing.displayName}" 비밀번호로 로그인한 뒤 상단에서 학년을 바꿔 보세요!`, 3000);
+                renderScreen();
+              }
+            };
+          });
           return;
         }
 

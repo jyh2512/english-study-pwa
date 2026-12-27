@@ -123,6 +123,10 @@
       dailyProgress: null,
       dailyHistory: {},
       completedDailyDates: [],
+      dailyProgressByGrade: {},
+      dailyHistoryByGrade: {},
+      completedDailyDatesByGrade: {},
+      textbookByGrade: { [gm.code]: config.textbook || 'common' },
       pin: config.pin || null,
       profileStyle: {
         frame: 'frame_basic',
@@ -140,15 +144,20 @@
 
   function createDefaultState() {
     return {
-      version: 4,
+      version: 5,
       soundEnabled: true,
       activeProfileId: null,
       autoLoginProfileId: null,
       lastProfileId: null,
       profileOrder: [],
       profiles: {},
+      mergedProfileIds: [],
       syncedPeers: [] // 다른 기기에서 진도 공유 링크로 추가된 실제 친구/가족 당일 진도
     };
+  }
+
+  function normalizeDisplayNameKey(name) {
+    return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
   }
 
   function inferEarliestStudyDate(raw) {
@@ -207,11 +216,143 @@
     if (!Array.isArray(merged.completedDailyDates)) {
       merged.completedDailyDates = [];
     }
+    if (!merged.dailyProgressByGrade || typeof merged.dailyProgressByGrade !== 'object') {
+      merged.dailyProgressByGrade = {};
+    }
+    if (merged.dailyProgress && merged.dailyProgress.grade && !merged.dailyProgressByGrade[merged.dailyProgress.grade]) {
+      merged.dailyProgressByGrade[merged.dailyProgress.grade] = merged.dailyProgress;
+    }
+    if (!merged.dailyHistoryByGrade || typeof merged.dailyHistoryByGrade !== 'object') {
+      merged.dailyHistoryByGrade = {};
+    }
+    if (!merged.dailyHistoryByGrade[merged.grade] && Object.keys(merged.dailyHistory).length > 0) {
+      merged.dailyHistoryByGrade[merged.grade] = { ...merged.dailyHistory };
+    }
+    if (!merged.completedDailyDatesByGrade || typeof merged.completedDailyDatesByGrade !== 'object') {
+      merged.completedDailyDatesByGrade = {};
+    }
+    if (!Array.isArray(merged.completedDailyDatesByGrade[merged.grade]) && merged.completedDailyDates.length > 0) {
+      merged.completedDailyDatesByGrade[merged.grade] = merged.completedDailyDates.slice();
+    }
+    if (!merged.textbookByGrade || typeof merged.textbookByGrade !== 'object') {
+      merged.textbookByGrade = {};
+    }
+    if (!merged.textbookByGrade[merged.grade]) {
+      merged.textbookByGrade[merged.grade] = merged.textbook || 'common';
+    }
     const gm = gradeMetaOf(merged.grade);
     merged.gradeLabel = gm.label;
     merged.focusText = gm.focus;
     return merged;
   }
+
+  function mergeProfileDataInto(primary, secondary) {
+    if (!primary || !secondary || primary.id === secondary.id) return primary;
+
+    primary.totalXp = (Number(primary.totalXp) || 0) + (Number(secondary.totalXp) || 0);
+    primary.points = (Number(primary.points) || 0) + (Number(secondary.points) || 0);
+    primary.totalCorrect = (Number(primary.totalCorrect) || 0) + (Number(secondary.totalCorrect) || 0);
+    primary.extraSessions = (Number(primary.extraSessions) || 0) + (Number(secondary.extraSessions) || 0);
+    primary.bestCombo = Math.max(Number(primary.bestCombo) || 0, Number(secondary.bestCombo) || 0);
+    primary.streak = Math.max(Number(primary.streak) || 0, Number(secondary.streak) || 0);
+    primary.bestStreak = Math.max(Number(primary.bestStreak) || 0, Number(secondary.bestStreak) || 0, primary.streak);
+    primary.cheersReceived = Math.max(Number(primary.cheersReceived) || 0, Number(secondary.cheersReceived) || 0);
+    primary.freezes = Math.min(primary.maxFreezes || 2, Math.max(Number(primary.freezes) || 0, Number(secondary.freezes) || 0));
+    primary.hearts = Math.min(primary.maxHearts || 5, Math.max(Number(primary.hearts) || 0, Number(secondary.hearts) || 0));
+
+    // 날짜별 XP / 포인트 합산
+    if (!primary.dailyXp) primary.dailyXp = {};
+    Object.keys(secondary.dailyXp || {}).forEach((d) => {
+      primary.dailyXp[d] = (Number(primary.dailyXp[d]) || 0) + (Number(secondary.dailyXp[d]) || 0);
+    });
+    if (!primary.dailyPoints) primary.dailyPoints = {};
+    Object.keys(secondary.dailyPoints || {}).forEach((d) => {
+      primary.dailyPoints[d] = (Number(primary.dailyPoints[d]) || 0) + (Number(secondary.dailyPoints[d]) || 0);
+    });
+
+    // 배열 합집합 (모든 학년 완료 단계·스티커·배지·꾸미기 아이템 보존)
+    primary.completedStages = Array.from(new Set([...(primary.completedStages || []), ...(secondary.completedStages || [])]));
+    primary.studiedDates = Array.from(new Set([...(primary.studiedDates || []), ...(secondary.studiedDates || [])])).sort();
+    primary.frozenDates = Array.from(new Set([...(primary.frozenDates || []), ...(secondary.frozenDates || [])])).sort();
+    primary.stickers = Array.from(new Set([...(primary.stickers || []), ...(secondary.stickers || [])]));
+    primary.badges = Array.from(new Set([...(primary.badges || []), ...(secondary.badges || [])]));
+    primary.masteredWords = Array.from(new Set([...(primary.masteredWords || []), ...(secondary.masteredWords || [])]));
+    primary.ownedCosmetics = Array.from(new Set([...(primary.ownedCosmetics || []), ...(secondary.ownedCosmetics || [])]));
+    primary.seenCosmetics = Array.from(new Set([...(primary.seenCosmetics || []), ...(secondary.seenCosmetics || [])]));
+    primary.completedDailyDates = Array.from(new Set([...(primary.completedDailyDates || []), ...(secondary.completedDailyDates || [])]));
+
+    // 단계별 별점 최대값
+    if (!primary.stageStars) primary.stageStars = {};
+    Object.keys(secondary.stageStars || {}).forEach((sid) => {
+      primary.stageStars[sid] = Math.max(Number(primary.stageStars[sid]) || 0, Number(secondary.stageStars[sid]) || 0);
+    });
+
+    // 학년별 데일리 진도·이력·교과서 병합
+    if (!primary.dailyProgressByGrade) primary.dailyProgressByGrade = {};
+    Object.keys(secondary.dailyProgressByGrade || {}).forEach((g) => {
+      if (!primary.dailyProgressByGrade[g]) {
+        primary.dailyProgressByGrade[g] = secondary.dailyProgressByGrade[g];
+      }
+    });
+    if (!primary.dailyHistoryByGrade) primary.dailyHistoryByGrade = {};
+    Object.keys(secondary.dailyHistoryByGrade || {}).forEach((g) => {
+      primary.dailyHistoryByGrade[g] = {
+        ...(secondary.dailyHistoryByGrade[g] || {}),
+        ...(primary.dailyHistoryByGrade[g] || {})
+      };
+    });
+    if (!primary.completedDailyDatesByGrade) primary.completedDailyDatesByGrade = {};
+    Object.keys(secondary.completedDailyDatesByGrade || {}).forEach((g) => {
+      primary.completedDailyDatesByGrade[g] = Array.from(new Set([
+        ...(primary.completedDailyDatesByGrade[g] || []),
+        ...(secondary.completedDailyDatesByGrade[g] || [])
+      ]));
+    });
+    if (!primary.textbookByGrade) primary.textbookByGrade = {};
+    Object.keys(secondary.textbookByGrade || {}).forEach((g) => {
+      if (!primary.textbookByGrade[g]) {
+        primary.textbookByGrade[g] = secondary.textbookByGrade[g];
+      }
+    });
+    if (secondary.grade && !primary.textbookByGrade[secondary.grade]) {
+      primary.textbookByGrade[secondary.grade] = secondary.textbook || 'common';
+    }
+
+    // 오답노트 병합 (중복 ID 제거)
+    const noteMap = new Map();
+    (primary.wrongNotes || []).forEach((n) => { if (n && n.id) noteMap.set(n.id, { ...n }); });
+    (secondary.wrongNotes || []).forEach((n) => {
+      if (!n || !n.id) return;
+      const ex = noteMap.get(n.id);
+      if (ex) {
+        ex.wrongCount = (Number(ex.wrongCount) || 0) + (Number(n.wrongCount) || 0);
+        ex.resolved = Boolean(ex.resolved && n.resolved);
+        if (n.lastWrongAt && (!ex.lastWrongAt || n.lastWrongAt > ex.lastWrongAt)) {
+          ex.lastWrongAt = n.lastWrongAt;
+        }
+      } else {
+        noteMap.set(n.id, { ...n });
+      }
+    });
+    primary.wrongNotes = Array.from(noteMap.values());
+
+    // 날짜 메타 보정
+    if (secondary.courseStartDate && (!primary.courseStartDate || secondary.courseStartDate < primary.courseStartDate)) {
+      primary.courseStartDate = secondary.courseStartDate;
+    }
+    if (secondary.lastStudiedDate && (!primary.lastStudiedDate || secondary.lastStudiedDate > primary.lastStudiedDate)) {
+      primary.lastStudiedDate = secondary.lastStudiedDate;
+    }
+    if (secondary.lastVisitDate && (!primary.lastVisitDate || secondary.lastVisitDate > primary.lastVisitDate)) {
+      primary.lastVisitDate = secondary.lastVisitDate;
+    }
+
+    if (!primary.pin && secondary.pin) primary.pin = secondary.pin;
+    if (!primary.avatarImage && secondary.avatarImage) primary.avatarImage = secondary.avatarImage;
+    return primary;
+  }
+
+  let autoMergedCountOnLoad = 0;
 
   function loadState() {
     try {
@@ -238,34 +379,86 @@
         profiles[pid] = normalizeProfile(pid, rawP);
       });
 
-      const order = Array.isArray(parsed.profileOrder)
+      let order = Array.isArray(parsed.profileOrder)
         ? parsed.profileOrder.filter((id) => Boolean(profiles[id]))
         : Object.keys(profiles);
       Object.keys(profiles).forEach((id) => {
         if (!order.includes(id)) order.push(id);
       });
 
-      const autoId = parsed.autoLoginProfileId && profiles[parsed.autoLoginProfileId]
-        ? parsed.autoLoginProfileId
-        : null;
-      const lastId = parsed.lastProfileId && profiles[parsed.lastProfileId]
-        ? parsed.lastProfileId
+      const mergedIds = Array.isArray(parsed.mergedProfileIds) ? parsed.mergedProfileIds.slice() : [];
+      const redirectMap = {};
+
+      // 같은 이름의 중복 계정은 자동으로 하나의 통합 계정으로 합치기 (다른 학년 공부 기록 모두 보존!)
+      const byName = new Map();
+      order.forEach((pid) => {
+        const p = profiles[pid];
+        if (!p) return;
+        const key = normalizeDisplayNameKey(p.displayName);
+        if (!key) return;
+        if (!byName.has(key)) byName.set(key, []);
+        byName.get(key).push(pid);
+      });
+
+      let didAutoMerge = false;
+      byName.forEach((ids) => {
+        if (ids.length <= 1) return;
+        // XP가 가장 많은(동점이면 포인트·기존 순서 우선) 계정을 대표 계정으로 유지
+        const sorted = ids.slice().sort((a, b) => {
+          const pa = profiles[a];
+          const pb = profiles[b];
+          if ((pb.totalXp || 0) !== (pa.totalXp || 0)) return (pb.totalXp || 0) - (pa.totalXp || 0);
+          if ((pb.points || 0) !== (pa.points || 0)) return (pb.points || 0) - (pa.points || 0);
+          return order.indexOf(a) - order.indexOf(b);
+        });
+        const primaryId = sorted[0];
+        const primary = profiles[primaryId];
+        for (let i = 1; i < sorted.length; i++) {
+          const dupId = sorted[i];
+          mergeProfileDataInto(primary, profiles[dupId]);
+          delete profiles[dupId];
+          redirectMap[dupId] = primaryId;
+          if (!mergedIds.includes(dupId)) mergedIds.push(dupId);
+          autoMergedCountOnLoad += 1;
+          didAutoMerge = true;
+        }
+      });
+
+      order = order.filter((id) => Boolean(profiles[id]));
+
+      const rawAutoId = redirectMap[parsed.autoLoginProfileId] || parsed.autoLoginProfileId;
+      const autoId = rawAutoId && profiles[rawAutoId] ? rawAutoId : null;
+      const rawLastId = redirectMap[parsed.lastProfileId] || parsed.lastProfileId;
+      const lastId = rawLastId && profiles[rawLastId]
+        ? rawLastId
         : (autoId || order[0] || null);
 
-      return {
+      const loaded = {
         ...defaults,
         ...parsed,
-        version: 4,
+        version: 5,
         autoLoginProfileId: autoId,
         lastProfileId: lastId,
         profileOrder: order,
         profiles,
+        mergedProfileIds: mergedIds,
         syncedPeers: Array.isArray(parsed.syncedPeers) ? parsed.syncedPeers : []
       };
+
+      if (didAutoMerge) {
+        saveState(loaded);
+      }
+      return loaded;
     } catch (err) {
       console.warn('Storage load error, resetting:', err);
       return createDefaultState();
     }
+  }
+
+  function consumeAutoMergeNotice() {
+    const cnt = autoMergedCountOnLoad;
+    autoMergedCountOnLoad = 0;
+    return cnt;
   }
 
   function saveState(state) {
@@ -290,6 +483,12 @@
 
   function getProfile(profileId) {
     return state.profiles[profileId];
+  }
+
+  function findProfileByName(displayName) {
+    const targetKey = normalizeDisplayNameKey(displayName);
+    if (!targetKey) return null;
+    return getAllProfiles().find((p) => normalizeDisplayNameKey(p.displayName) === targetKey) || null;
   }
 
   function syncProfileToCloud(profile) {
@@ -319,10 +518,34 @@
     return p;
   }
 
+  function mergeProfiles(primaryId, secondaryId) {
+    const primary = state.profiles[primaryId];
+    const secondary = state.profiles[secondaryId];
+    if (!primary || !secondary || primaryId === secondaryId) return null;
+
+    mergeProfileDataInto(primary, secondary);
+    evaluateBadges(primary);
+
+    delete state.profiles[secondaryId];
+    state.profileOrder = state.profileOrder.filter((id) => id !== secondaryId);
+    if (!Array.isArray(state.mergedProfileIds)) state.mergedProfileIds = [];
+    if (!state.mergedProfileIds.includes(secondaryId)) state.mergedProfileIds.push(secondaryId);
+
+    if (state.autoLoginProfileId === secondaryId) state.autoLoginProfileId = primaryId;
+    if (state.activeProfileId === secondaryId) state.activeProfileId = primaryId;
+    if (state.lastProfileId === secondaryId) state.lastProfileId = primaryId;
+
+    saveState(state);
+    syncProfileToCloud(primary);
+    return primary;
+  }
+
   function deleteProfile(profileId) {
     if (!state.profiles[profileId]) return false;
     delete state.profiles[profileId];
     state.profileOrder = state.profileOrder.filter((id) => id !== profileId);
+    if (!Array.isArray(state.mergedProfileIds)) state.mergedProfileIds = [];
+    if (!state.mergedProfileIds.includes(profileId)) state.mergedProfileIds.push(profileId);
     if (state.autoLoginProfileId === profileId) state.autoLoginProfileId = null;
     if (state.activeProfileId === profileId) state.activeProfileId = null;
     if (state.lastProfileId === profileId) state.lastProfileId = state.profileOrder[0] || null;
@@ -332,15 +555,17 @@
 
   /**
    * 실제 등록된 계정 + Supabase 클라우드 실시간 가족/친구 + 공유 링크 친구 통합 목록
+   * 같은 이름의 중복 계정은 하나로 통합 표시하여 한 계정이 두 번 보이지 않도록 처리
    */
   function getTodayParticipants() {
     const today = getTodayStr();
     const map = new Map();
+    const hiddenIds = new Set(state.mergedProfileIds || []);
 
     // 1. 클라우드 실시간 참여자 (다른 휴대폰의 모든 가족·친구!)
     const cloudRows = global.AppCloudSync ? global.AppCloudSync.getCloudLearners() : [];
     cloudRows.forEach((row) => {
-      if (!row || !row.id) return;
+      if (!row || !row.id || hiddenIds.has(row.id)) return;
       const isSameDay = row.today_date === today;
       map.set(row.id, {
         id: row.id,
@@ -384,7 +609,7 @@
 
     // 3. 구버전 수동 공유 친구 유지
     (state.syncedPeers || []).forEach((peer) => {
-      if (map.has(peer.id)) return;
+      if (map.has(peer.id) || hiddenIds.has(peer.id)) return;
       const isSameDay = peer.date === today;
       map.set(peer.id, {
         id: peer.id,
@@ -404,7 +629,37 @@
       });
     });
 
-    return Array.from(map.values()).sort((a, b) => {
+    // 4. 같은 이름 중복 행 정리 (로컬 계정 우선, 원격 중복은 대표 1건으로 통합)
+    const dedupByName = new Map();
+    Array.from(map.values()).forEach((item) => {
+      const key = normalizeDisplayNameKey(item.displayName);
+      if (!key) {
+        dedupByName.set(item.id, item);
+        return;
+      }
+      const prev = dedupByName.get(key);
+      if (!prev) {
+        dedupByName.set(key, item);
+        return;
+      }
+      if (item.isLocal && !prev.isLocal) {
+        item.cheersReceived = Math.max(item.cheersReceived || 0, prev.cheersReceived || 0);
+        dedupByName.set(key, item);
+      } else if (!item.isLocal && prev.isLocal) {
+        prev.cheersReceived = Math.max(prev.cheersReceived || 0, item.cheersReceived || 0);
+      } else {
+        // 둘 다 원격 행인 경우 더 활동량이 큰 대표 행에 합쳐 1개로 표시
+        const winner = (item.totalPoints || 0) > (prev.totalPoints || 0) ? item : prev;
+        const loser = winner === item ? prev : item;
+        winner.todayXp = Math.max(winner.todayXp || 0, loser.todayXp || 0);
+        winner.todayPoints = Math.max(winner.todayPoints || 0, loser.todayPoints || 0);
+        winner.cheersReceived = Math.max(winner.cheersReceived || 0, loser.cheersReceived || 0);
+        winner.streak = Math.max(winner.streak || 0, loser.streak || 0);
+        dedupByName.set(key, winner);
+      }
+    });
+
+    return Array.from(dedupByName.values()).sort((a, b) => {
       if (b.todayPoints !== a.todayPoints) return b.todayPoints - a.todayPoints;
       if (b.todayXp !== a.todayXp) return b.todayXp - a.todayXp;
       return b.totalPoints - a.totalPoints;
@@ -482,17 +737,34 @@
       const trimmed = String(patch.displayName).trim().slice(0, 12);
       if (trimmed) p.displayName = trimmed;
     }
+    if (!p.textbookByGrade || typeof p.textbookByGrade !== 'object') {
+      p.textbookByGrade = {};
+    }
+    if (!p.dailyProgressByGrade || typeof p.dailyProgressByGrade !== 'object') {
+      p.dailyProgressByGrade = {};
+    }
     if (patch.grade) {
       const gm = gradeMetaOf(patch.grade);
       if (p.grade !== gm.code) {
-        p.dailyProgress = null;
+        if (p.dailyProgress && p.dailyProgress.grade) {
+          p.dailyProgressByGrade[p.dailyProgress.grade] = p.dailyProgress;
+        }
+        p.textbookByGrade[p.grade] = p.textbook || 'common';
+        p.grade = gm.code;
+        p.gradeLabel = gm.label;
+        p.focusText = gm.focus;
+        p.dailyProgress = p.dailyProgressByGrade[gm.code] || null;
+        if (!patch.textbook && p.textbookByGrade[gm.code]) {
+          p.textbook = p.textbookByGrade[gm.code];
+        }
+      } else {
+        p.gradeLabel = gm.label;
+        p.focusText = gm.focus;
       }
-      p.grade = gm.code;
-      p.gradeLabel = gm.label;
-      p.focusText = gm.focus;
     }
     if (patch.textbook) {
       p.textbook = patch.textbook;
+      p.textbookByGrade[p.grade] = patch.textbook;
     }
     if (patch.dailyGoalXp) {
       p.dailyGoalXp = Number(patch.dailyGoalXp);
@@ -503,6 +775,29 @@
     }
     saveState(state);
     syncProfileToCloud(p);
+  }
+
+  function switchActiveGrade(profileId, gradeCode) {
+    updateProfileSettings(profileId, { grade: gradeCode });
+    return getProfile(profileId);
+  }
+
+  function getCompletedCountForCourse(profileId, course) {
+    const p = getProfile(profileId);
+    if (!p || !course || !Array.isArray(course.stages)) return 0;
+    const doneSet = new Set(p.completedStages || []);
+    return course.stages.filter((s) => doneSet.has(s.id)).length;
+  }
+
+  function getCompletedCountForGrade(profileId, gradeCode) {
+    const p = getProfile(profileId);
+    if (!p || !global.AppCurriculum) return 0;
+    const course = global.AppCurriculum.getCourseForProfile({
+      ...p,
+      grade: gradeCode,
+      textbook: (p.textbookByGrade && p.textbookByGrade[gradeCode]) || p.textbook || 'common'
+    });
+    return getCompletedCountForCourse(profileId, course);
   }
 
   function getTodayXp(profileId) {
@@ -752,48 +1047,64 @@
     }
     if (!p.dailyHistory || typeof p.dailyHistory !== 'object') p.dailyHistory = {};
     if (!Array.isArray(p.completedDailyDates)) p.completedDailyDates = [];
+    if (!p.dailyProgressByGrade || typeof p.dailyProgressByGrade !== 'object') p.dailyProgressByGrade = {};
+    if (!p.dailyHistoryByGrade || typeof p.dailyHistoryByGrade !== 'object') p.dailyHistoryByGrade = {};
+    if (!p.dailyHistoryByGrade[gradeCode]) p.dailyHistoryByGrade[gradeCode] = {};
+    if (!p.completedDailyDatesByGrade || typeof p.completedDailyDatesByGrade !== 'object') p.completedDailyDatesByGrade = {};
+    if (!Array.isArray(p.completedDailyDatesByGrade[gradeCode])) p.completedDailyDatesByGrade[gradeCode] = [];
+
+    const gradeHistory = p.dailyHistoryByGrade[gradeCode];
+    const gradeDailyDoneDates = p.completedDailyDatesByGrade[gradeCode];
+    const existingDp = p.dailyProgressByGrade[gradeCode]
+      || (p.dailyProgress && p.dailyProgress.grade === gradeCode ? p.dailyProgress : null);
 
     const dayNumber = Math.max(1, diffDays(p.courseStartDate, today) + 1);
     const completedSet = new Set(p.completedStages || []);
+    const gradeCompletedCount = course.stages.filter((s) => completedSet.has(s.id)).length;
 
-    // 이미 오늘(KST) 진도가 배정되어 있고 같은 학년이면 유지하되 완료 상태만 최신화
-    if (p.dailyProgress && p.dailyProgress.date === today && p.dailyProgress.grade === gradeCode) {
+    // 이미 오늘(KST) 이 학년 진도가 배정되어 있으면 유지하되 완료 상태만 최신화
+    if (existingDp && existingDp.date === today && existingDp.grade === gradeCode) {
       let dirty = false;
-      if (p.dailyProgress.dayNumber !== dayNumber) {
-        p.dailyProgress.dayNumber = dayNumber;
+      if (existingDp.dayNumber !== dayNumber) {
+        existingDp.dayNumber = dayNumber;
         dirty = true;
       }
-      if (p.dailyProgress.isDailyMaster) {
-        const doneToday = p.completedDailyDates.includes(today);
-        if (p.dailyProgress.completed !== doneToday) {
-          p.dailyProgress.completed = doneToday;
+      if (existingDp.isDailyMaster) {
+        const doneToday = gradeDailyDoneDates.includes(today);
+        if (existingDp.completed !== doneToday) {
+          existingDp.completed = doneToday;
           dirty = true;
         }
+        p.dailyProgress = existingDp;
+        p.dailyProgressByGrade[gradeCode] = existingDp;
         if (dirty) saveState(state);
-        return p.dailyProgress;
+        return existingDp;
       }
-      const stillExists = course.stages.some((s) => s.id === p.dailyProgress.stageId);
+      const stillExists = course.stages.some((s) => s.id === existingDp.stageId);
       if (stillExists) {
-        const doneNow = completedSet.has(p.dailyProgress.stageId);
-        if (p.dailyProgress.completed !== doneNow) {
-          p.dailyProgress.completed = doneNow;
+        const doneNow = completedSet.has(existingDp.stageId);
+        if (existingDp.completed !== doneNow) {
+          existingDp.completed = doneNow;
           dirty = true;
         }
+        p.dailyProgress = existingDp;
+        p.dailyProgressByGrade[gradeCode] = existingDp;
         if (dirty) saveState(state);
-        return p.dailyProgress;
+        return existingDp;
       }
     }
 
-    // 새로운 한국시간(KST) 날짜가 되었거나 첫 배정 시 다음 진도 자동 선택
+    // 새로운 한국시간(KST) 날짜가 되었거나 이 학년 첫 배정 시 다음 진도 자동 선택
     let prevStageId = null;
-    if (p.dailyProgress && p.dailyProgress.grade === gradeCode && p.dailyProgress.date !== today) {
-      prevStageId = p.dailyProgress.stageId;
+    if (existingDp && existingDp.grade === gradeCode && existingDp.date !== today) {
+      prevStageId = existingDp.stageId;
     } else {
-      const pastDates = Object.keys(p.dailyHistory)
+      const mergedHist = { ...p.dailyHistory, ...gradeHistory };
+      const pastDates = Object.keys(mergedHist)
         .filter((d) => d < today)
         .sort();
       for (let i = pastDates.length - 1; i >= 0; i--) {
-        const sid = p.dailyHistory[pastDates[i]];
+        const sid = mergedHist[pastDates[i]];
         if (course.stages.some((s) => s.id === sid)) {
           prevStageId = sid;
           break;
@@ -805,7 +1116,7 @@
     let startSearchIdx = 0;
     if (prevIdx >= 0) {
       startSearchIdx = prevIdx + 1;
-    } else if (dayNumber >= 2 && completedSet.size === 0 && course.stages.length > 1) {
+    } else if (dayNumber >= 2 && gradeCompletedCount === 0 && (p.completedStages || []).length === 0 && course.stages.length > 1) {
       // 어제 접속·학습했으나 1단계를 완주하지 못한 기존 사용자도 오늘은 2단계로 자동 진행
       startSearchIdx = 1;
     }
@@ -830,29 +1141,30 @@
       pickedStage = course.stages.find((s) => !completedSet.has(s.id)) || null;
     }
 
-    if (pickedStage) {
-      p.dailyProgress = {
-        date: today,
-        dayNumber,
-        grade: gradeCode,
-        stageId: pickedStage.id,
-        isDailyMaster: false,
-        completed: completedSet.has(pickedStage.id)
-      };
-    } else {
-      p.dailyProgress = {
-        date: today,
-        dayNumber,
-        grade: gradeCode,
-        stageId: `__daily_${today}`,
-        isDailyMaster: true,
-        completed: p.completedDailyDates.includes(today)
-      };
-    }
+    const nextDp = pickedStage
+      ? {
+          date: today,
+          dayNumber,
+          grade: gradeCode,
+          stageId: pickedStage.id,
+          isDailyMaster: false,
+          completed: completedSet.has(pickedStage.id)
+        }
+      : {
+          date: today,
+          dayNumber,
+          grade: gradeCode,
+          stageId: `__daily_${today}`,
+          isDailyMaster: true,
+          completed: gradeDailyDoneDates.includes(today)
+        };
 
-    p.dailyHistory[today] = p.dailyProgress.stageId;
+    p.dailyProgress = nextDp;
+    p.dailyProgressByGrade[gradeCode] = nextDp;
+    p.dailyHistory[today] = nextDp.stageId;
+    gradeHistory[today] = nextDp.stageId;
     saveState(state);
-    return p.dailyProgress;
+    return nextDp;
   }
 
   function completeStage(profileId, stageId, accuracy) {
@@ -866,6 +1178,12 @@
     const today = getTodayStr();
     if (p.dailyProgress && p.dailyProgress.date === today && p.dailyProgress.stageId === stageId) {
       p.dailyProgress.completed = true;
+    }
+    if (p.dailyProgressByGrade && p.dailyProgressByGrade[p.grade]) {
+      const gdp = p.dailyProgressByGrade[p.grade];
+      if (gdp.date === today && gdp.stageId === stageId) {
+        gdp.completed = true;
+      }
     }
 
     // 단계 클리어 성과 보너스 포인트
@@ -900,8 +1218,20 @@
     if (!p.completedDailyDates.includes(today)) {
       p.completedDailyDates.push(today);
     }
+    if (!p.completedDailyDatesByGrade || typeof p.completedDailyDatesByGrade !== 'object') {
+      p.completedDailyDatesByGrade = {};
+    }
+    if (!Array.isArray(p.completedDailyDatesByGrade[p.grade])) {
+      p.completedDailyDatesByGrade[p.grade] = [];
+    }
+    if (!p.completedDailyDatesByGrade[p.grade].includes(today)) {
+      p.completedDailyDatesByGrade[p.grade].push(today);
+    }
     if (p.dailyProgress && p.dailyProgress.date === today) {
       p.dailyProgress.completed = true;
+    }
+    if (p.dailyProgressByGrade && p.dailyProgressByGrade[p.grade] && p.dailyProgressByGrade[p.grade].date === today) {
+      p.dailyProgressByGrade[p.grade].completed = true;
     }
     const stars = accuracy >= 90 ? 3 : accuracy >= 70 ? 2 : 1;
     const stageBonusPoints = stars === 3 ? 30 : 20;
@@ -1105,12 +1435,18 @@
     getState,
     getAllProfiles,
     getProfile,
+    findProfileByName,
+    consumeAutoMergeNotice,
     createProfile,
+    mergeProfiles,
     deleteProfile,
     getTodayParticipants,
     encodeSharePayload,
     importSharePayload,
     updateProfileSettings,
+    switchActiveGrade,
+    getCompletedCountForCourse,
+    getCompletedCountForGrade,
     getTodayXp,
     getTodayPoints,
     setSoundEnabled,

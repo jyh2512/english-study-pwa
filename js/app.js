@@ -34,10 +34,16 @@
         global.AppCloudSync.init();
       }
       const savedProfileId = global.AppStorage.getAutoLoginProfileId();
+      const autoMerged = global.AppStorage.consumeAutoMergeNotice ? global.AppStorage.consumeAutoMergeNotice() : 0;
       if (savedProfileId) {
         this.selectProfile(savedProfileId, { isAuto: true });
       } else {
         this.render();
+      }
+      if (autoMerged > 0) {
+        setTimeout(() => {
+          global.AppFeedback.showToast('✨ 같은 이름의 중복 계정을 하나로 합쳤어요! 모든 학년 기록과 포인트가 유지돼요.', 3600);
+        }, 450);
       }
     },
 
@@ -167,7 +173,7 @@
           refreshing = true;
           window.location.reload();
         });
-        navigator.serviceWorker.register('./sw.js?v=11').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=12').then((reg) => {
           if (reg && typeof reg.update === 'function') reg.update();
         }).catch(() => {});
       }
