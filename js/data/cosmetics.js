@@ -2,11 +2,14 @@
   // 포인트 경제 기준: 하루 목표(30XP) 완료 ≈ 약 150P
   // 일반(1~2일): 150~350P · 레어(3~5일): 400~750P · 일주일 도전(7일+): 900~1,400P · 전설(2주 도전): 1,600~2,500P
   const avatars = [
+    { id: 'av_chick', emoji: '🐣', label: '병아리', price: 0 },
+    { id: 'av_cat', emoji: '🐱', label: '고양이', price: 0 },
+    { id: 'av_dog', emoji: '🐶', label: '강아지', price: 0 },
+    { id: 'av_bear', emoji: '🐻', label: '곰돌이', price: 0 },
+    { id: 'av_penguin', emoji: '🐧', label: '펭귄', price: 0 },
     { id: 'av_tulip', emoji: '🌷', label: '튤립', price: 0 },
     { id: 'av_sprout', emoji: '🌿', label: '새싹', price: 0 },
     { id: 'av_rocket', emoji: '🚀', label: '로켓', price: 0 },
-    { id: 'av_cat', emoji: '🐱', label: '고양이', price: 0 },
-    { id: 'av_dog', emoji: '🐶', label: '강아지', price: 0 },
     { id: 'av_rabbit', emoji: '🐰', label: '토끼', price: 150 },
     { id: 'av_fox', emoji: '🦊', label: '여우', price: 220 },
     { id: 'av_butterfly', emoji: '🦋', label: '나비', price: 300 },

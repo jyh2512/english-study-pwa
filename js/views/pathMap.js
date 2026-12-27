@@ -148,13 +148,13 @@
     const participants = global.AppStorage.getTodayParticipants();
 
     const liveBadge = global.AppCloudSync && global.AppCloudSync.isConnected()
-      ? `<span style="font-size:10.5px; font-weight:800; color:var(--success-dark); background:var(--success-bg); padding:2px 7px; border-radius:999px;">🟢 실시간 v12</span>`
-      : `<span style="font-size:10.5px; font-weight:800; color:var(--text-sub); background:var(--bg-soft); padding:2px 7px; border-radius:999px;">⏳ 연결 중 v12</span>`;
+      ? `<span style="font-size:10.5px; font-weight:800; color:var(--success-dark); background:var(--success-bg); padding:2px 7px; border-radius:999px;">🟢 실시간 v13</span>`
+      : `<span style="font-size:10.5px; font-weight:800; color:var(--text-sub); background:var(--bg-soft); padding:2px 7px; border-radius:999px;">⏳ 연결 중 v13</span>`;
 
     const gradeSwitcherHtml = `
       <div style="margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid var(--border-soft);">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:7px;">
-          <span style="font-size:11.5px; font-weight:800; color:var(--text-sub);">🎓 한 계정으로 학년 자유 전환 (포인트·기록 자동 통합)</span>
+          <span style="font-size:11.5px; font-weight:800; color:var(--text-sub);">📚 공부할 학년 코스 선택 (내 캐릭터에 모든 기록 합산)</span>
         </div>
         <div style="display:flex; gap:5px; overflow-x:auto; padding-bottom:2px; -webkit-overflow-scrolling:touch;">
           ${global.AppCurriculum.GRADES.map((g) => {
@@ -397,10 +397,10 @@
 
     function renderModal() {
       global.AppFeedback.showModal(`
-        <h2 class="modal-title" style="font-size:18px;">⚙️ 학년 · 학교 교과서 · 하루 목표</h2>
-        <p class="modal-desc" style="margin-bottom:8px;">선택한 교과서의 단어·지문·문법이 학습 길에 바로 반영돼요!</p>
+        <h2 class="modal-title" style="font-size:18px;">📚 학습 코스 · 학교 교과서 · 하루 목표</h2>
+        <p class="modal-desc" style="margin-bottom:8px;">학년 코스를 바꿔도 내 캐릭터 계정과 포인트는 그대로 유지돼요!</p>
 
-        <span class="field-label">1. 영어 단계 (초3 ~ 중3)</span>
+        <span class="field-label">1. 공부할 학년 코스 (초3 ~ 중3)</span>
         <div class="chip-grid">
           ${cur.GRADES.map((g) => `
             <button type="button" class="select-chip cfg-grade ${draftGrade === g.code ? 'active' : ''}" data-val="${g.code}">${g.short}</button>

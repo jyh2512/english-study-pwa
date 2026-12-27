@@ -173,7 +173,7 @@
           refreshing = true;
           window.location.reload();
         });
-        navigator.serviceWorker.register('./sw.js?v=12').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=13').then((reg) => {
           if (reg && typeof reg.update === 'function') reg.update();
         }).catch(() => {});
       }
@@ -221,7 +221,7 @@
       this.activeProfileId = null;
       this.activeStageId = null;
       this.render();
-      global.AppFeedback.showToast('로그아웃했어요. 다른 프로필로 로그인할 수 있어요!', 2000);
+      global.AppFeedback.showToast('로그아웃했어요. 다른 캐릭터를 선택해 로그인할 수 있어요!', 2000);
     },
 
     goHome() {

@@ -132,8 +132,8 @@
           <h3 class="section-title" style="margin:0; display:flex; align-items:center; gap:6px;">
             <span>💛 우리 함께 응원 보드</span>
             ${global.AppCloudSync && global.AppCloudSync.isConnected()
-              ? `<span style="font-size:10.5px; font-weight:800; color:var(--success-dark); background:var(--success-bg); padding:2px 7px; border-radius:999px;">🟢 실시간 v12</span>`
-              : `<span style="font-size:10.5px; font-weight:800; color:var(--text-sub); background:var(--bg-soft); padding:2px 7px; border-radius:999px;">⏳ 연결 중 v12</span>`}
+              ? `<span style="font-size:10.5px; font-weight:800; color:var(--success-dark); background:var(--success-bg); padding:2px 7px; border-radius:999px;">🟢 실시간 v13</span>`
+              : `<span style="font-size:10.5px; font-weight:800; color:var(--text-sub); background:var(--bg-soft); padding:2px 7px; border-radius:999px;">⏳ 연결 중 v13</span>`}
           </h3>
           <button type="button" class="btn btn-outline btn-sm" id="btn-board-share">🔄 새로고침</button>
         </div>
@@ -142,12 +142,12 @@
       </div>
 
       <div class="card">
-        <div style="font-size:14px; font-weight:800; margin-bottom:4px;">🔐 내 계정 · 학습 설정 (${esc(p.displayName)})</div>
-        <div style="font-size:12px; color:var(--text-sub); margin-bottom:12px;">학년·교과서·하루 목표·비밀번호를 언제든 바꿀 수 있어요.</div>
+        <div style="font-size:14px; font-weight:800; margin-bottom:4px;">🐾 내 캐릭터 설정 (${esc(p.displayName)})</div>
+        <div style="font-size:12px; color:var(--text-sub); margin-bottom:12px;">공부 코스·교과서·하루 목표·비밀번호를 언제든 바꿀 수 있어요.</div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-outline btn-sm" id="btn-board-course">⚙️ 학년·교과서·목표</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-board-course">⚙️ 코스·교과서·목표</button>
           <button type="button" class="btn btn-outline btn-sm" id="btn-change-pin">🔒 비밀번호 변경</button>
-          <button type="button" class="btn btn-soft btn-sm" id="btn-board-logout">로그아웃</button>
+          <button type="button" class="btn btn-soft btn-sm" id="btn-board-logout">캐릭터 전환</button>
         </div>
       </div>
     `;

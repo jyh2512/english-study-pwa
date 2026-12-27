@@ -88,8 +88,8 @@
       id,
       grade: gm.code,
       gradeLabel: config.gradeLabel || gm.label,
-      displayName: config.displayName || gm.label,
-      avatar: config.avatar || gm.defaultAvatar,
+      displayName: config.displayName || '내 캐릭터',
+      avatar: config.avatar || '🐣',
       avatarImage: config.avatarImage || null, // 내 사진 캐릭터화 DataURL
       focusText: config.focusText || gm.focus,
       textbook: config.textbook || 'common',   // 학교 교과서 출판사
@@ -135,7 +135,7 @@
         charm: 'charm_none'
       },
       ownedCosmetics: [
-        'av_tulip', 'av_sprout', 'av_rocket', 'av_cat', 'av_dog',
+        'av_chick', 'av_cat', 'av_dog', 'av_bear', 'av_penguin', 'av_tulip', 'av_sprout', 'av_rocket',
         'frame_basic', 'banner_basic', 'title_sprout', 'title_explorer', 'charm_none'
       ],
       seenCosmetics: []
